@@ -190,6 +190,7 @@ fun LoginScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = AppColors.TextMuted
                     )
+                    Text("Sebas", color = AppColors.Accent, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(22.dp))
                     OutlinedTextField(
                         value = user,
