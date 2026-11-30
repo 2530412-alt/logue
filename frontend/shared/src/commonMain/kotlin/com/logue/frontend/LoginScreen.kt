@@ -350,6 +350,7 @@ fun LoginScreen(
                     style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center
                 )
+                text(valeria, color=AppColors.Accent, frontweight = FrontWeight.Bold)
             }
         }
     }
