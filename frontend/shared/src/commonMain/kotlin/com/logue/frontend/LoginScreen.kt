@@ -159,6 +159,7 @@ fun LoginScreen(
                     fontWeight = FontWeight.ExtraBold,
                     color = AppColors.TextPrimary
                 )
+                Text ("Brenda")
                 Spacer(Modifier.height(2.dp))
                 Text(
                     if (esWeb) "Panel del delegado · Las Camelinas" else "Solicita tu agua desde casa",
