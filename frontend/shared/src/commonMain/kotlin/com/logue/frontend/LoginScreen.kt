@@ -1,6 +1,8 @@
 package com.logue.frontend
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -12,6 +14,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -84,18 +92,25 @@ fun LoginScreen(
     }
 
     // El botón de Google entregó la credencial: se valida en el servidor
+    // OJO: credencialGoogle es la llave de este LaunchedEffect. Si se pone en null ANTES de terminar,
+    // Compose cancela esta corrutina a la mitad de la petición y el botón se queda en "Entrando...".
+    // Por eso se limpia hasta el final.
     LaunchedEffect(credencialGoogle) {
         val credencial = credencialGoogle ?: return@LaunchedEffect
-        credencialGoogle = null
         if (pideCaptcha && captcha == null) {
             error = "Primero marca la casilla «No soy un robot»"
+            credencialGoogle = null
             return@LaunchedEffect
         }
         loading = true
         error = null
-        val result = loginConGoogle(credencial, captcha)
-        loading = false
+        val result = try {
+            loginConGoogle(credencial, captcha)
+        } finally {
+            loading = false
+        }
         mostrar(result)
+        credencialGoogle = null
     }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -103,138 +118,272 @@ fun LoginScreen(
         unfocusedBorderColor = AppColors.Border,
         focusedLabelColor = AppColors.Accent,
         unfocusedLabelColor = AppColors.TextMuted,
-        cursorColor = AppColors.Accent
+        cursorColor = AppColors.Accent,
+        focusedContainerColor = AppColors.Surface,
+        unfocusedContainerColor = AppColors.SurfaceAlt
     )
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+    // Fondo: degradado azul suave con dos "burbujas" decorativas
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(AppColors.AccentSoft, AppColors.Background, AppColors.Surface)))
     ) {
-        Box(
-            Modifier.size(92.dp).clip(RoundedCornerShape(26.dp)).background(AppColors.Accent),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("AG", color = AppColors.OnAccent, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Canvas(Modifier.fillMaxSize()) {
+            drawCircle(
+                color = AppColors.AccentLight.copy(alpha = 0.14f),
+                radius = size.minDimension * 0.42f,
+                center = Offset(size.width * 0.95f, size.height * 0.08f)
+            )
+            drawCircle(
+                color = AppColors.Accent.copy(alpha = 0.07f),
+                radius = size.minDimension * 0.36f,
+                center = Offset(size.width * 0.02f, size.height * 0.95f)
+            )
         }
-        Spacer(Modifier.height(16.dp))
-        Text("AquaGo", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-        Text("Solicita tu agua desde casa", color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(28.dp))
 
-        AppCard {
-            Text("Inicia sesión", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(14.dp))
-            OutlinedTextField(
-                value = user,
-                onValueChange = { user = it },
-                label = { Text("Usuario") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = fieldColors,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = pass,
-                onValueChange = { pass = it },
-                label = { Text("Contraseña") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                colors = fieldColors,
-                visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-                trailingIcon = {
-                    TextButton(onClick = { showPass = !showPass }) {
-                        Text(if (showPass) "Ocultar" else "Mostrar", color = AppColors.Accent)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-            TextButton(
-                onClick = onForgotPassword,
-                modifier = Modifier.align(Alignment.End),
-                contentPadding = PaddingValues(horizontal = 4.dp)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Column(
+                Modifier.widthIn(max = 430.dp).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text("¿Olvidaste tu contraseña?", color = AppColors.Accent, style = MaterialTheme.typography.bodySmall)
-            }
-            if (pideCaptcha) {
-                // Aquí se dibuja la casilla «No soy un robot» de Google (elemento HTML encima del lienzo)
-                ZonaWeb("captcha", 80.dp)
-            }
-            Spacer(Modifier.height(6.dp))
-            Button(
-                onClick = {
-                    // 1) Validar los campos; 2) llamar al backend; 3) mostrar el mensaje que corresponda.
-                    val validation = validateCredentials(user, pass)
-                        ?: if (pideCaptcha && captcha == null) "Marca la casilla «No soy un robot»" else null
-                    if (validation != null) {
-                        error = validation
-                    } else {
-                        scope.launch {
-                            loading = true
-                            error = null
-                            // Si tarda más de 4 s, casi seguro el servidor estaba dormido: se avisa en lugar de parecer trabado
-                            val aviso = launch { delay(4_000); waking = true }
-                            val result = login(user, pass, captcha)
-                            aviso.cancel()
-                            waking = false
-                            loading = false
-                            mostrar(result)
+                LogoGota()
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "AquaGo",
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = AppColors.TextPrimary
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (esWeb) "Panel del delegado · Las Camelinas" else "Solicita tu agua desde casa",
+                    color = AppColors.TextMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(Modifier.height(28.dp))
+
+                // Tarjeta del formulario
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .shadow(24.dp, RoundedCornerShape(28.dp), ambientColor = AppColors.Accent.copy(alpha = 0.25f), spotColor = AppColors.Accent.copy(alpha = 0.25f))
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(AppColors.Surface)
+                        .border(1.dp, AppColors.Border.copy(alpha = 0.6f), RoundedCornerShape(28.dp))
+                        .padding(horizontal = 24.dp, vertical = 28.dp)
+                ) {
+                    Text(
+                        "Bienvenido de nuevo",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = AppColors.TextPrimary
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Ingresa tus datos para continuar",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AppColors.TextMuted
+                    )
+                    Spacer(Modifier.height(22.dp))
+                    OutlinedTextField(
+                        value = user,
+                        onValueChange = { user = it },
+                        label = { Text("Usuario") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = pass,
+                        onValueChange = { pass = it },
+                        label = { Text("Contraseña") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = fieldColors,
+                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            TextButton(onClick = { showPass = !showPass }) {
+                                Text(
+                                    if (showPass) "Ocultar" else "Mostrar",
+                                    color = AppColors.Accent,
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    TextButton(
+                        onClick = onForgotPassword,
+                        modifier = Modifier.align(Alignment.End),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            "¿Olvidaste tu contraseña?",
+                            color = AppColors.Accent,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (pideCaptcha) {
+                        // Aquí se dibuja la casilla «No soy un robot» de Google (elemento HTML encima del lienzo)
+                        ZonaWeb("captcha", 80.dp)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                    error?.let {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            it,
+                            color = AppColors.Red,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(AppColors.Red.copy(alpha = 0.08f))
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Button(
+                        onClick = {
+                            // 1) Validar los campos; 2) llamar al backend; 3) mostrar el mensaje que corresponda.
+                            val validation = validateCredentials(user, pass)
+                                ?: if (pideCaptcha && captcha == null) "Marca la casilla «No soy un robot»" else null
+                            if (validation != null) {
+                                error = validation
+                            } else {
+                                scope.launch {
+                                    loading = true
+                                    error = null
+                                    // Si tarda más de 4 s, casi seguro el servidor estaba dormido: se avisa en lugar de parecer trabado
+                                    val aviso = launch { delay(4_000); waking = true }
+                                    val result = try {
+                                        login(user, pass, captcha)
+                                    } finally {
+                                        aviso.cancel()
+                                        waking = false
+                                        loading = false
+                                    }
+                                    mostrar(result)
+                                }
+                            }
+                        },
+                        enabled = !loading,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AppColors.Accent,
+                            contentColor = AppColors.OnAccent,
+                            disabledContainerColor = AppColors.Accent.copy(alpha = 0.55f),
+                            disabledContentColor = AppColors.OnAccent
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 2.dp, pressedElevation = 0.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                    ) {
+                        if (loading) {
+                            CircularProgressIndicator(
+                                color = AppColors.OnAccent,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                        }
+                        Text(
+                            when {
+                                waking -> "Despertando el servidor..."
+                                loading -> "Entrando..."
+                                else -> "Iniciar sesión"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                    }
+                    if (waking) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "La primera conexión después de un rato puede tardar hasta un minuto.",
+                            color = AppColors.TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (esWeb && configWeb.googleClientId.isNotBlank()) {
+                        Spacer(Modifier.height(20.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            HorizontalDivider(Modifier.weight(1f), color = AppColors.Border)
+                            Text(
+                                "  o continúa con  ",
+                                color = AppColors.TextMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            HorizontalDivider(Modifier.weight(1f), color = AppColors.Border)
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        // Botón oficial «Iniciar sesión con Google»
+                        ZonaWeb("google", 44.dp)
+                    }
+                }
+
+                // Registro de ciudadanos (repartidores y administradores los da de alta el delegado).
+                // La página web es solo para el delegado, así que ahí no se ofrece.
+                Spacer(Modifier.height(20.dp))
+                if (!esWeb) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("¿No tienes cuenta?", color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = onCreateAccount) {
+                            Text("Regístrate", color = AppColors.Accent, fontWeight = FontWeight.Bold)
                         }
                     }
-                },
-                enabled = !loading,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Accent,
-                    contentColor = AppColors.OnAccent
-                ),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-            ) {
-                Text(
-                    when {
-                        waking -> "Despertando el servidor..."
-                        loading -> "Entrando..."
-                        else -> "Iniciar sesión"
-                    },
-                    fontWeight = FontWeight.Bold
-                )
-            }
-            if (waking) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "La primera conexión después de un rato puede tardar hasta un minuto.",
-                    color = AppColors.TextMuted,
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            if (esWeb && configWeb.googleClientId.isNotBlank()) {
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HorizontalDivider(Modifier.weight(1f), color = AppColors.Border)
-                    Text("  o  ", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
-                    HorizontalDivider(Modifier.weight(1f), color = AppColors.Border)
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(10.dp))
-                // Botón oficial «Iniciar sesión con Google»
-                ZonaWeb("google", 44.dp)
-            }
-            error?.let {
-                Spacer(Modifier.height(10.dp))
-                Text(it, color = AppColors.Red, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Delegación Las Camelinas · Santiago Tulantepec, Hgo.",
+                    color = AppColors.TextMuted.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center
+                )
             }
         }
+    }
+}
 
-        // Registro de ciudadanos (repartidores y administradores los da de alta el delegado).
-        // La página web es solo para el delegado, así que ahí no se ofrece.
-        Spacer(Modifier.height(16.dp))
-        if (esWeb) {
-            Text("Panel del delegado", color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("¿No tienes cuenta?", color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = onCreateAccount) {
-                Text("Regístrate", color = AppColors.Accent, fontWeight = FontWeight.SemiBold)
+/** Logotipo: círculo con degradado azul y una gota de agua blanca dibujada a mano (sin imágenes). */
+@Composable
+private fun LogoGota() {
+    Box(
+        Modifier
+            .size(88.dp)
+            .shadow(16.dp, CircleShape, ambientColor = AppColors.Accent.copy(alpha = 0.4f), spotColor = AppColors.Accent.copy(alpha = 0.4f))
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(AppColors.AccentLight, AppColors.Accent, AppColors.AccentDark))),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(width = 34.dp, height = 44.dp)) {
+            val w = size.width
+            val h = size.height
+            val gota = Path().apply {
+                moveTo(w / 2f, 0f)
+                cubicTo(w * 0.62f, h * 0.22f, w, h * 0.45f, w, h * 0.66f)
+                cubicTo(w, h * 0.86f, w * 0.78f, h, w / 2f, h)
+                cubicTo(w * 0.22f, h, 0f, h * 0.86f, 0f, h * 0.66f)
+                cubicTo(0f, h * 0.45f, w * 0.38f, h * 0.22f, w / 2f, 0f)
+                close()
             }
+            drawPath(gota, Color.White)
+            // Brillo de la gota
+            drawCircle(
+                color = AppColors.AccentLight.copy(alpha = 0.55f),
+                radius = w * 0.11f,
+                center = Offset(w * 0.33f, h * 0.68f)
+            )
         }
     }
 }
