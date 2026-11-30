@@ -105,6 +105,7 @@ class SolicitudStore(private val file: File? = null, initial: List<Solicitud> = 
         val target = file ?: return
         target.absoluteFile.parentFile?.mkdirs()
         target.writeText(json.encodeToString(ListSerializer(Solicitud.serializer()), items))
+        BaseDatos.respaldar(target)
     }
 }
 

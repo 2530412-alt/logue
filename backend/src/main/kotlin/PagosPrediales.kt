@@ -48,8 +48,11 @@ class PagoStore(private val dir: File) {
             tipo = type,
             tamano = bytes.size.toLong()
         )
-        File(dir, "$id.${extensionFor(type)}").writeBytes(bytes)
-        File(dir, "$id.json").writeText(json.encodeToString(PagoPredial.serializer(), pago))
+        val foto = File(dir, "$id.${extensionFor(type)}").also { it.writeBytes(bytes) }
+        val datos = File(dir, "$id.json").also { it.writeText(json.encodeToString(PagoPredial.serializer(), pago)) }
+        // La foto primero: así nunca queda en la base un pago sin su imagen.
+        BaseDatos.respaldar(foto)
+        BaseDatos.respaldar(datos)
         return pago
     }
 

@@ -154,6 +154,7 @@ class SyncLog(private val file: File? = null, private val limite: Int = 5_000) {
         val target = file ?: return
         target.absoluteFile.parentFile?.mkdirs()
         target.writeText(Json.encodeToString(serializer, ids.toList()))
+        BaseDatos.respaldar(target)
     }
 }
 

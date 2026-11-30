@@ -66,7 +66,8 @@ fun Application.configureRouting(
                     servicio = "AquaGo API",
                     plataforma = platform(),
                     commit = deployedCommit(),
-                    segundosActivo = ManagementFactory.getRuntimeMXBean().uptime / 1000
+                    segundosActivo = ManagementFactory.getRuntimeMXBean().uptime / 1000,
+                    baseDatos = BaseDatos.activa
                 )
             )
         }

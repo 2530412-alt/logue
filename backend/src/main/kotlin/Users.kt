@@ -96,6 +96,7 @@ class JsonUserRepository(users: List<User>, private val file: File? = null) : Us
         val target = file ?: return
         target.absoluteFile.parentFile?.mkdirs()
         target.writeText(json.encodeToString(ListSerializer(User.serializer()), byName.values.toList()))
+        BaseDatos.respaldar(target)
     }
 }
 

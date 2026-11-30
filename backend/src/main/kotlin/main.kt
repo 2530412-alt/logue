@@ -28,6 +28,9 @@ fun main(args: Array<String>) {
         return
     }
 
+    // Si hay DATABASE_URL, baja de Postgres las cuentas, solicitudes y pagos antes de cargarlos.
+    BaseDatos.iniciar()
+
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8081
     embeddedServer(
         factory = io.ktor.server.netty.Netty,

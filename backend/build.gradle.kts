@@ -33,7 +33,11 @@ dependencies {
     implementation(libs.bcrypt)
     // SSH / SFTP: copia de las fotos de pagos prediales a un servidor remoto
     implementation("com.hierynomus:sshj:0.39.0")
+    // Base de datos Postgres (DATABASE_URL): las cuentas, solicitudes y pagos no se borran al reiniciar
+    implementation("org.postgresql:postgresql:42.7.8")
 
     testImplementation(kotlin("test"))
     testImplementation(ktorLibs.server.testHost)
+    // Postgres real para las pruebas de BaseDatos (se descarga solo, no hay que instalar nada)
+    testImplementation("io.zonky.test:embedded-postgres:2.1.1")
 }

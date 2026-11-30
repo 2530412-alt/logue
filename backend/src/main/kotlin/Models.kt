@@ -101,7 +101,9 @@ data class Salud(
     val servicio: String,
     val plataforma: String,
     val commit: String?,
-    val segundosActivo: Long
+    val segundosActivo: Long,
+    /** `true` si los datos se guardan en Postgres (DATABASE_URL); si no, solo en disco. */
+    val baseDatos: Boolean = false
 )
 
 /** Datos de un pago predial guardado: la foto del recibo vive en disco, con este mismo id. */
