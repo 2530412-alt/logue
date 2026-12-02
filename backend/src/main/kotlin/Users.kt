@@ -77,6 +77,7 @@ class JsonUserRepository(users: List<User>, private val file: File? = null) : Us
         if (byName.containsKey(key)) return false
         byName[key] = user
         persist()
+        TablasDb.guardarUsuario(user)
         return true
     }
 
@@ -86,6 +87,7 @@ class JsonUserRepository(users: List<User>, private val file: File? = null) : Us
         if (!byName.containsKey(key)) return false
         byName[key] = user
         persist()
+        TablasDb.guardarUsuario(user)
         return true
     }
 
@@ -119,6 +121,11 @@ fun dataDir(): File = File(System.getenv("DATA_DIR") ?: "uploads")
  */
 fun defaultUserRepository(): UserRepository {
     val file = File(dataDir(), "users.json")
+    // Fase 2: con la base de datos activa, las cuentas salen de la tabla `usuarios`
+    if (TablasDb.activa) {
+        val deTabla = TablasDb.usuarios()
+        if (deTabla.isNotEmpty()) return JsonUserRepository(deTabla, file)
+    }
     val users = if (file.isFile) {
         runCatching { Json.decodeFromString<List<User>>(file.readText()) }.getOrNull() ?: loadUsers()
     } else {

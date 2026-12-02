@@ -103,7 +103,9 @@ data class Salud(
     val commit: String?,
     val segundosActivo: Long,
     /** `true` si los datos se guardan en Postgres (DATABASE_URL); si no, solo en disco. */
-    val baseDatos: Boolean = false
+    val baseDatos: Boolean = false,
+    /** `true` si los datos ya viven en las tablas de la Fase 2 (usuarios, calles, solicitudes, pagos). */
+    val tablas: Boolean = false
 )
 
 /** Datos de un pago predial guardado: la foto del recibo vive en disco, con este mismo id. */

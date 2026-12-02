@@ -30,6 +30,8 @@ fun main(args: Array<String>) {
 
     // Si hay DATABASE_URL, baja de Postgres las cuentas, solicitudes y pagos antes de cargarlos.
     BaseDatos.iniciar()
+    // Fase 2: tablas reales (usuarios, calles, solicitudes, pagos). La primera vez migra los datos.
+    TablasDb.iniciar()
 
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8081
     embeddedServer(

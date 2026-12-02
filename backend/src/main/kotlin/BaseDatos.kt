@@ -27,6 +27,9 @@ object BaseDatos {
 
     val activa: Boolean get() = url != null
 
+    /** Dirección JDBC de la base (la usan las tablas de la Fase 2, [TablasDb]). `null` si no hay DATABASE_URL. */
+    val jdbcUrl: String? get() = url
+
     /** Conecta con la base, crea la tabla si falta y baja los archivos guardados. Se llama una vez en `main`. */
     @Synchronized
     fun iniciar(env: Map<String, String> = System.getenv()) {

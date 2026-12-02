@@ -59,13 +59,18 @@ data class Solicitud(
  * Guarda las solicitudes en `<DATA_DIR>/solicitudes.json`. Hoy solo se leen (SOL-01, ENT-01, ADM-01);
  * crearlas es SOL-03 y asignarlas ADM-03/ADM-04, que usarán [add] y [replace].
  */
-class SolicitudStore(private val file: File? = null, initial: List<Solicitud> = emptyList()) {
+class SolicitudStore(
+    private val file: File? = null,
+    initial: List<Solicitud> = emptyList(),
+    /** `false` cuando las solicitudes ya vienen de la tabla (Fase 2) y no hay que leer el archivo. */
+    leerArchivo: Boolean = true
+) {
     private val json = Json { prettyPrint = true; encodeDefaults = true }
     private val items = ArrayList<Solicitud>()
 
     init {
         val archivo = file
-        if (archivo != null && archivo.isFile) {
+        if (leerArchivo && archivo != null && archivo.isFile) {
             runCatching { json.decodeFromString(ListSerializer(Solicitud.serializer()), archivo.readText()) }
                 .getOrNull()?.let { items.addAll(it) }
         }
@@ -76,6 +81,7 @@ class SolicitudStore(private val file: File? = null, initial: List<Solicitud> = 
     fun add(solicitud: Solicitud) {
         items.add(solicitud)
         persist()
+        TablasDb.guardarSolicitud(solicitud)
     }
 
     @Synchronized
@@ -84,6 +90,7 @@ class SolicitudStore(private val file: File? = null, initial: List<Solicitud> = 
         if (i < 0) return false
         items[i] = solicitud
         persist()
+        TablasDb.guardarSolicitud(solicitud)
         return true
     }
 
@@ -109,7 +116,11 @@ class SolicitudStore(private val file: File? = null, initial: List<Solicitud> = 
     }
 }
 
-fun defaultSolicitudStore() = SolicitudStore(File(dataDir(), "solicitudes.json"))
+fun defaultSolicitudStore(): SolicitudStore {
+    val file = File(dataDir(), "solicitudes.json")
+    // Fase 2: con la base de datos activa, las solicitudes salen de la tabla `solicitudes`
+    return if (TablasDb.activa) SolicitudStore(file, TablasDb.solicitudes(), leerArchivo = false) else SolicitudStore(file)
+}
 
 /** Zona horaria de la colonia (variable de entorno APP_TZ, por omisión America/Mexico_City). */
 fun appZone(): ZoneId = ZoneId.of(System.getenv("APP_TZ") ?: "America/Mexico_City")

@@ -53,6 +53,7 @@ class PagoStore(private val dir: File) {
         // La foto primero: así nunca queda en la base un pago sin su imagen.
         BaseDatos.respaldar(foto)
         BaseDatos.respaldar(datos)
+        TablasDb.guardarPago(pago)
         return pago
     }
 

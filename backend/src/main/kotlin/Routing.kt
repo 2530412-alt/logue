@@ -67,7 +67,8 @@ fun Application.configureRouting(
                     plataforma = platform(),
                     commit = deployedCommit(),
                     segundosActivo = ManagementFactory.getRuntimeMXBean().uptime / 1000,
-                    baseDatos = BaseDatos.activa
+                    baseDatos = BaseDatos.activa,
+                    tablas = TablasDb.activa
                 )
             )
         }
