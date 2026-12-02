@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -185,27 +186,27 @@ fun AppHeader(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .background(Brush.linearGradient(listOf(AppColors.AccentDark, AppColors.Accent, AppColors.AccentLight)))
+            .background(AppColors.AccentDark)
             .padding(horizontal = 20.dp, vertical = 18.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.size(28.dp).clip(RoundedCornerShape(9.dp)).background(Color.White.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center
-            ) { AppIcon(Icono.GOTA, Color.White, 16.dp) }
-            Spacer(Modifier.width(8.dp))
-            Text("AquaGo", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
+            LogoAquaGo(36.dp)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("AquaGo", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
+                Text("Pipas para Las Camelinas", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall)
+            }
             Spacer(Modifier.weight(1f))
             Box {
                 Box(
                     Modifier
                         .size(42.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
+                        .background(AppColors.AccentSoft)
                         .clickable { menuAbierto = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(iniciales(nombre), color = AppColors.Accent, fontWeight = FontWeight.Bold)
+                    Text(iniciales(nombre), color = AppColors.AccentDark, fontWeight = FontWeight.Bold)
                 }
                 DropdownMenu(
                     expanded = menuAbierto,
@@ -223,22 +224,22 @@ fun AppHeader(
                 }
             }
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         Text(saludo, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
         Text(
             nombre,
             color = Color.White,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(6.dp))
         Text(
             rol,
-            color = Color.White,
+            color = AppColors.AzulNoche,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.18f)).padding(horizontal = 10.dp, vertical = 4.dp)
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(AppColors.AccentLight).padding(horizontal = 10.dp, vertical = 4.dp)
         )
         contenido()
     }
@@ -269,15 +270,16 @@ fun BotonDestacado(texto: String, detalle: String, icono: Icono, onClick: () -> 
     Row(
         modifier
             .fillMaxWidth()
-            .shadow(10.dp, RoundedCornerShape(22.dp), ambientColor = AppColors.Accent, spotColor = AppColors.Accent)
-            .clip(RoundedCornerShape(22.dp))
+            .shadow(8.dp, RoundedCornerShape(20.dp), ambientColor = AppColors.TextPrimary.copy(alpha = 0.25f), spotColor = AppColors.TextPrimary.copy(alpha = 0.25f))
+            .clip(RoundedCornerShape(20.dp))
             .background(AppColors.Surface)
+            .border(1.dp, AppColors.Border, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)).background(Brush.linearGradient(listOf(AppColors.Accent, AppColors.AccentLight))),
+            Modifier.size(54.dp).clip(RoundedCornerShape(14.dp)).background(AppColors.Accent),
             contentAlignment = Alignment.Center
         ) { AppIcon(icono, Color.White, 26.dp) }
         Spacer(Modifier.width(14.dp))
@@ -297,8 +299,8 @@ fun BotonSecundario(texto: String, onClick: () -> Unit, modifier: Modifier = Mod
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.2.dp, if (enabled) color.copy(alpha = 0.6f) else AppColors.Border),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.5.dp, if (enabled) AppColors.BorderStrong else AppColors.Border),
         colors = ButtonDefaults.outlinedButtonColors(contentColor = color),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         modifier = modifier.heightIn(min = 46.dp)
@@ -317,7 +319,7 @@ fun BotonColor(texto: String, color: Color, onClick: () -> Unit, modifier: Modif
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         modifier = modifier.heightIn(min = 46.dp)
@@ -521,4 +523,34 @@ fun DialogoConfirmacion(
         },
         dismissButton = { TextButton(onClick = onCerrar) { Text(cancelar, color = AppColors.TextMuted) } }
     )
+}
+
+/**
+ * Logotipo de AquaGo como en la propuesta: cuadro azul redondeado con una gota blanca y un poco de agua
+ * cielo en la parte de abajo.
+ */
+@Composable
+fun LogoAquaGo(tamano: Dp = 40.dp) {
+    Box(
+        Modifier.size(tamano).clip(RoundedCornerShape(tamano * 0.26f)).background(AppColors.Accent),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(width = tamano * 0.42f, height = tamano * 0.56f)) {
+            val w = size.width
+            val h = size.height
+            val gota = Path().apply {
+                moveTo(w / 2f, 0f)
+                cubicTo(w * 0.62f, h * 0.22f, w, h * 0.45f, w, h * 0.66f)
+                cubicTo(w, h * 0.86f, w * 0.78f, h, w / 2f, h)
+                cubicTo(w * 0.22f, h, 0f, h * 0.86f, 0f, h * 0.66f)
+                cubicTo(0f, h * 0.45f, w * 0.38f, h * 0.22f, w / 2f, 0f)
+                close()
+            }
+            drawPath(gota, Color.White)
+            // Agua dentro de la gota (franja cielo abajo)
+            clipPath(gota) {
+                drawRect(AppColors.AccentLight, topLeft = Offset(0f, h * 0.70f))
+            }
+        }
+    }
 }

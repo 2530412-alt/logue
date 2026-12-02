@@ -101,8 +101,8 @@ fun PanelDelegado(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(seccion.titulo, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                        Text("Hoy es ${formatDia(Plataforma.fechaLocal(0))}", color = AppColors.TextMuted)
+                        Text(seccion.titulo, style = if (ancha) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text("Hoy es ${formatDia(Plataforma.fechaLocal(0))}. Esto es lo que necesita tu atención en Las Camelinas.", color = AppColors.TextMuted)
                     }
                     BotonSecundario("Actualizar", { recarga++ }, icono = Icono.ACTUALIZAR)
                 }
@@ -154,54 +154,87 @@ private fun MenuLateral(
     onComprobantes: () -> Unit,
     onLogout: () -> Unit
 ) {
-    Column(
-        Modifier.width(250.dp).fillMaxHeight()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AppColors.AccentDark, AppColors.Accent)))
-            .padding(18.dp)
+    // Barra lateral como en la propuesta: azul profundo, el elemento activo en cielo y la tarjeta del
+    // usuario abajo con "Mi cuenta" y "Salir". Una franja cielo delgada separa la barra del contenido.
+    Row(Modifier.fillMaxHeight()) {
+        Column(
+            Modifier.width(270.dp).fillMaxHeight()
+                .background(AppColors.AccentDark)
+                .padding(horizontal = 16.dp, vertical = 20.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
+                LogoAquaGo(42.dp)
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text("AquaGo", color = Color.White, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
+                    Text("Pipas para Las Camelinas", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            Seccion.entries.forEach { s ->
+                ElementoMenu(s.titulo, s.icono, s == actual) { onSeleccion(s) }
+            }
+            ElementoMenu("Comprobantes de pago", Icono.RECIBO, false, onComprobantes)
+            Spacer(Modifier.weight(1f))
+            // Tarjeta del usuario
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(42.dp).clip(CircleShape).background(AppColors.AccentSoft), contentAlignment = Alignment.Center) {
+                        Text(iniciales(usuario), color = AppColors.AccentDark, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(usuario, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Delegado", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    BotonMenuUsuario("Mi cuenta", Icono.PERFIL, Modifier.weight(1f), onPerfil)
+                    BotonMenuUsuario("Salir", Icono.SALIR, Modifier.weight(1f), onLogout)
+                }
+            }
+        }
+        Box(Modifier.width(6.dp).fillMaxHeight().background(AppColors.AccentLight))
+    }
+}
+
+@Composable
+private fun BotonMenuUsuario(texto: String, icono: Icono, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.clip(RoundedCornerShape(10.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(RoundedCornerShape(11.dp)).background(Color.White.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
-                AppIcon(Icono.GOTA, Color.White, 20.dp)
-            }
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("AquaGo", color = Color.White, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge)
-                Text("Panel del delegado", color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium)
-            }
-        }
-        Spacer(Modifier.height(28.dp))
-        Seccion.entries.forEach { s ->
-            ElementoMenu(s.titulo, s.icono, s == actual) { onSeleccion(s) }
-        }
-        Spacer(Modifier.height(10.dp))
-        HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
-        Spacer(Modifier.height(10.dp))
-        ElementoMenu("Comprobantes de pago", Icono.RECIBO, false, onComprobantes)
-        ElementoMenu("Mi perfil", Icono.PERFIL, false, onPerfil)
-        Spacer(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White), contentAlignment = Alignment.Center) {
-                Text(iniciales(usuario), color = AppColors.Accent, fontWeight = FontWeight.Bold)
-            }
-            Spacer(Modifier.width(10.dp))
-            Text(usuario, color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.height(10.dp))
-        ElementoMenu("Cerrar sesión", Icono.SALIR, false, onLogout)
+        AppIcon(icono, Color.White, 15.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(texto, color = Color.White, style = MaterialTheme.typography.labelLarge, maxLines = 1)
     }
 }
 
 @Composable
 private fun ElementoMenu(texto: String, icono: Icono, activo: Boolean, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (activo) Color.White else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 11.dp),
+        Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (activo) AppColors.AccentLight else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppIcon(icono, if (activo) AppColors.Accent else Color.White, 18.dp)
-        Spacer(Modifier.width(12.dp))
-        Text(texto, color = if (activo) AppColors.Accent else Color.White, fontWeight = if (activo) FontWeight.Bold else FontWeight.Normal)
+        AppIcon(icono, if (activo) AppColors.AzulNoche else Color.White, 20.dp)
+        Spacer(Modifier.width(14.dp))
+        Text(
+            texto,
+            color = if (activo) AppColors.AzulNoche else Color.White,
+            fontWeight = if (activo) FontWeight.Bold else FontWeight.Medium,
+            style = MaterialTheme.typography.bodyLarge
+        )
     }
 }
 

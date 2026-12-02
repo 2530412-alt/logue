@@ -105,3 +105,8 @@ kotlin {
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
+// Recursos de Compose (letra Archivo, la misma de la propuesta web). La clase Res queda en este paquete.
+compose.resources {
+    publicResClass = false
+    packageOfResClass = "com.logue.frontend.resources"
+}
