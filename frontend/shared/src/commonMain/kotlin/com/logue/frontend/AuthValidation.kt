@@ -26,7 +26,7 @@ fun validateRegistration(
     fullName.isBlank() -> "Escribe tu nombre completo"
     phone.length != 10 || !phone.all { it.isDigit() } -> "El teléfono debe tener 10 dígitos"
     email.isNotBlank() && !esCorreoValido(email) -> "Escribe un correo válido, por ejemplo nombre@gmail.com"
-    street.isBlank() -> "Escribe la calle y el número de tu domicilio"
+    street.isBlank() -> "Elige tu calle y escribe el número de tu domicilio"
     neighborhood.isBlank() -> "Escribe tu colonia o localidad"
     !hasPropertyTaxReceipt -> "Adjunta tu comprobante de pago predial"
     username.isBlank() -> "Escribe un nombre de usuario"
@@ -81,7 +81,7 @@ fun validateProfileChange(change: PerfilCambio): String? = when {
     change.nombre != null && change.nombre.isBlank() -> "Escribe tu nombre completo"
     change.telefono != null && (change.telefono.length != 10 || !change.telefono.all { it.isDigit() }) ->
         "El teléfono debe tener 10 dígitos"
-    change.calle != null && change.calle.isBlank() -> "Escribe la calle y el número de tu domicilio"
+    change.calle != null && change.calle.isBlank() -> "Elige tu calle y escribe el número de tu domicilio"
     change.colonia != null && change.colonia.isBlank() -> "Escribe tu colonia o localidad"
     else -> null
 }

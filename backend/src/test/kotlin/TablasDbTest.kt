@@ -54,13 +54,28 @@ class TablasDbTest {
             assertEquals("portón verde", sol.getValue("s1").referencia)
             assertEquals(2, sol.getValue("s1").orden)
             assertEquals("Beto", sol.getValue("s2").username)
-            // "Calle Camelia 14" y "camelia 20" son la misma calle; Azalea es otra
-            assertEquals(listOf("Azalea", "Calle Camelia"), TablasDb.calles())
+            // "Calle Camelia 14" y "camelia 20" son la misma calle; "Azalea #7" se une a la calle oficial "Calle Azalea"
+            val calles = TablasDb.calles()
+            assertTrue("Calle Camelia" in calles)
+            assertTrue("Calle Azalea" in calles)
+            assertFalse("Azalea" in calles)
+            // Catálogo oficial de Las Camelinas: 10 calles para elegir, la avenida primero
+            val oficiales = TablasDb.callesOficiales().map { it.nombre }
+            assertEquals(10, oficiales.size)
+            assertEquals("Avenida Camelinas", oficiales.first())
+            assertTrue("Cerrada de Gardenias" in oficiales)
+            assertFalse(oficiales.any { it.startsWith("Calle sin nombre") }, "las calles sin nombre no se ofrecen")
 
             DriverManager.getConnection(url).use { c ->
                 c.createStatement().use { st ->
                     st.executeQuery("SELECT count(*) FROM pagos").use { it.next(); assertEquals(1, it.getInt(1)) }
-                    st.executeQuery("SELECT version FROM esquema_version").use { it.next(); assertEquals(2, it.getInt(1)) }
+                    st.executeQuery("SELECT string_agg(version::text, ',' ORDER BY version) FROM esquema_version").use {
+                        it.next(); assertEquals("2,3", it.getString(1))
+                    }
+                    // Cada calle oficial guarda su trazo (para el mapa de la Fase 4)
+                    st.executeQuery("SELECT count(*) FROM calles WHERE oficial AND geometria IS NOT NULL").use {
+                        it.next(); assertEquals(10, it.getInt(1))
+                    }
                     // Las dos casas de Camelia quedan en la misma zona
                     st.executeQuery("SELECT count(DISTINCT calle_id) FROM usuarios WHERE clave IN ('ana','beto')").use {
                         it.next(); assertEquals(1, it.getInt(1))
@@ -95,7 +110,7 @@ class TablasDbTest {
             val s9 = TablasDb.solicitudes().single()
             assertEquals(EstadoSolicitud.ENTREGADA, s9.estado)
             assertEquals(2400, s9.litrosEntregados)
-            assertTrue("Gardenia" in TablasDb.calles())
+            assertTrue("Calle Gardenia" in TablasDb.calles())
         }
     }
 
@@ -124,6 +139,7 @@ class TablasDbTest {
         assertEquals(null, nombreDeCalle("  "))
         assertEquals(claveCalle("Calle Camelia"), claveCalle("camelia"))
         assertEquals("jazmin", claveCalle("Jazmín"))
+        assertEquals(claveCalle("Avenida Camelinas"), claveCalle("Calle Camelinas"))
         assertNotNull(claveCalle("Andador Gardenia").takeIf { it != claveCalle("Gardenia") })
     }
 }

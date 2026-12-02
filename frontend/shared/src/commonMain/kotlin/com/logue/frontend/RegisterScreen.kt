@@ -147,12 +147,8 @@ fun RegisterScreen(onBack: () -> Unit) {
 
         AppCard {
             FormSectionTitle("Domicilio de entrega")
-            AquaGoTextField(
-                value = street,
-                onValueChange = { street = it },
-                label = "Calle y número",
-                capitalization = KeyboardCapitalization.Sentences
-            )
+            // La calle se elige de la lista de Las Camelinas; solo se escribe el número
+            CampoCalle(street, { street = it })
             Spacer(Modifier.height(12.dp))
             AquaGoTextField(
                 value = neighborhood,

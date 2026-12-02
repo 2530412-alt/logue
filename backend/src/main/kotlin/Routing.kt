@@ -59,6 +59,9 @@ fun Application.configureRouting(
         }
 
         // GET /salud -> estado, plataforma y commit desplegado (SRV-13). Público: lo usa la app para despertar al servidor
+        // GET /calles -> lista de calles de Las Camelinas para elegir (pública)
+        callesRoutes()
+
         get("/salud") {
             call.respond(
                 Salud(

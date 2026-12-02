@@ -127,3 +127,7 @@ data class VerificarCorreoRegistro(val usuario: String, val codigo: String)
 /** `POST /reportes/correo` (delegado). */
 @Serializable
 data class PedidoReporte(val desde: String? = null, val hasta: String? = null)
+
+/** Una calle de Las Camelinas (GET /calles), para elegirla de una lista en lugar de escribirla. */
+@Serializable
+data class CalleCatalogo(val id: Int, val nombre: String)

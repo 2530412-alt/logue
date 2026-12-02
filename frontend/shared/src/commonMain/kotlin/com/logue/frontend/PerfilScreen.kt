@@ -92,12 +92,8 @@ private fun PerfilFormulario(session: LoginResponse, perfil: Perfil, onSessionEx
 
     AppCard {
         FormSectionTitle("Domicilio")
-        AquaGoTextField(
-            value = calle,
-            onValueChange = { calle = it },
-            label = "Calle y número",
-            capitalization = KeyboardCapitalization.Sentences
-        )
+        // La calle se elige de la lista de Las Camelinas; solo se escribe el número
+        CampoCalle(calle, { calle = it })
         Spacer(Modifier.height(12.dp))
         AquaGoTextField(
             value = colonia,

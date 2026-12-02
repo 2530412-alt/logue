@@ -245,7 +245,7 @@ fun PedirPipaScreen(
         litros == null -> "Elige cuántos litros necesitas"
         dia == null -> "Elige el día de entrega"
         hora == null -> "Elige la hora de entrega"
-        domicilio.isBlank() -> "Escribe la calle y el número de tu casa"
+        domicilio.isBlank() -> "Elige tu calle y escribe el número de tu casa"
         domicilio.length > 120 -> "La calle es demasiado larga"
         colonia.length > 120 -> "La colonia es demasiado larga"
         referencia.length > 100 -> "La referencia es demasiado larga (máximo 100 letras)"
@@ -316,7 +316,8 @@ fun PedirPipaScreen(
             }
             Paso(3, "¿Dónde la dejamos?") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AquaGoTextField(domicilio, { domicilio = it; error = null }, "Calle y número", capitalization = KeyboardCapitalization.Sentences)
+                    // La calle se elige de la lista de Las Camelinas; solo se escribe el número
+                    CampoCalle(domicilio, { domicilio = it; error = null })
                     AquaGoTextField(colonia, { colonia = it }, "Colonia", capitalization = KeyboardCapitalization.Words)
                     AquaGoTextField(referencia, { referencia = it }, "Referencia (opcional)", capitalization = KeyboardCapitalization.Sentences, supportingText = "Ejemplo: portón verde, junto a la tienda")
                     AquaGoTextField(notas, { notas = it }, "Notas para el repartidor (opcional)", capitalization = KeyboardCapitalization.Sentences)

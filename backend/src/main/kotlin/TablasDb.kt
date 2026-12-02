@@ -1,5 +1,7 @@
 package com.logue
 
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
 import org.slf4j.LoggerFactory
 import java.io.File
 import java.sql.Connection
@@ -37,6 +39,9 @@ import java.text.Normalizer
 object TablasDb {
     private val log = LoggerFactory.getLogger("TablasDb")
     private const val VERSION = 2
+
+    /** Versión 3: catálogo oficial de calles de Las Camelinas (con su trazo para el mapa). */
+    private const val VERSION_CALLES = 3
     private var url: String? = null
     private var conexion: Connection? = null
 
@@ -61,7 +66,8 @@ object TablasDb {
         try {
             val c = conectar()
             crearTablas(c)
-            if (!versionAplicada(c)) migrar(c, usuariosActuales(), solicitudesActuales(), pagosActuales())
+            if (!versionAplicada(c, VERSION)) migrar(c, usuariosActuales(), solicitudesActuales(), pagosActuales())
+            if (!versionAplicada(c, VERSION_CALLES)) sembrarCalles(c)
             activa = true
             log.info("Tablas listas: ${contar("usuarios")} usuarios, ${contar("solicitudes")} solicitudes, ${contar("pagos")} pagos, ${contar("calles")} calles")
         } catch (e: Exception) {
@@ -169,6 +175,9 @@ object TablasDb {
             )
             """.trimIndent()
         )
+        // Versión 3: las calles oficiales (las que se eligen en la app) y su orden en la lista
+        st.execute("ALTER TABLE calles ADD COLUMN IF NOT EXISTS oficial BOOLEAN NOT NULL DEFAULT FALSE")
+        st.execute("ALTER TABLE calles ADD COLUMN IF NOT EXISTS orden INT NOT NULL DEFAULT 1000")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_usuario ON solicitudes (usuario_clave)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_dia ON solicitudes (dia)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_calle ON solicitudes (calle_id)")
@@ -189,9 +198,9 @@ object TablasDb {
         }
     }
 
-    private fun versionAplicada(c: Connection): Boolean =
+    private fun versionAplicada(c: Connection, version: Int): Boolean =
         c.prepareStatement("SELECT 1 FROM esquema_version WHERE version = ?").use { ps ->
-            ps.setInt(1, VERSION)
+            ps.setInt(1, version)
             ps.executeQuery().use { it.next() }
         }
 
@@ -222,6 +231,46 @@ object TablasDb {
             }
             c.commit()
             log.info("Migración terminada")
+        } catch (e: Exception) {
+            runCatching { c.rollback() }
+            throw e
+        } finally {
+            runCatching { c.autoCommit = true }
+        }
+    }
+
+    /**
+     * Versión 3: guarda las calles de Las Camelinas (archivo del proyecto) como oficiales, con su trazo.
+     * Si una calle ya existía porque salió de algún domicilio ("Gardenia 12"), se reutiliza la misma fila
+     * (mismo id) y solo se le pone el nombre oficial: así las cuentas y solicitudes quedan bien ligadas.
+     */
+    private fun sembrarCalles(c: Connection) {
+        c.autoCommit = false
+        try {
+            val geo = kotlinx.serialization.json.Json
+            val serializadorTrazos = ListSerializer(ListSerializer(ListSerializer(Double.serializer())))
+            Calles.semilla.forEach { calle ->
+                c.prepareStatement(
+                    """
+                    INSERT INTO calles (nombre, nombre_clave, colonia, geometria, oficial, orden) VALUES (?, ?, 'Las Camelinas', ?, ?, ?)
+                    ON CONFLICT (nombre_clave) DO UPDATE SET nombre = EXCLUDED.nombre, oficial = EXCLUDED.oficial,
+                        orden = EXCLUDED.orden, geometria = COALESCE(calles.geometria, EXCLUDED.geometria)
+                    """.trimIndent()
+                ).use { ps ->
+                    ps.setString(1, calle.nombre)
+                    ps.setString(2, claveCalle(calle.nombre))
+                    ps.setString(3, geo.encodeToString(serializadorTrazos, calle.trazos))
+                    ps.setBoolean(4, calle.oficial)
+                    ps.setInt(5, calle.orden)
+                    ps.executeUpdate()
+                }
+            }
+            c.prepareStatement("INSERT INTO esquema_version (version) VALUES (?) ON CONFLICT DO NOTHING").use { ps ->
+                ps.setInt(1, VERSION_CALLES)
+                ps.executeUpdate()
+            }
+            c.commit()
+            log.info("Calles de Las Camelinas registradas: ${Calles.semilla.count { it.oficial }} oficiales")
         } catch (e: Exception) {
             runCatching { c.rollback() }
             throw e
@@ -424,6 +473,16 @@ object TablasDb {
         }
     }
 
+    /** Calles que se ofrecen para elegir en la app, en su orden. */
+    @Synchronized
+    fun callesOficiales(): List<CalleCatalogo> = conReintento { c ->
+        c.createStatement().use { st ->
+            st.executeQuery("SELECT id, nombre FROM calles WHERE oficial AND eliminada_en IS NULL ORDER BY orden, nombre").use { rs ->
+                buildList { while (rs.next()) add(CalleCatalogo(rs.getInt(1), rs.getString(2))) }
+            }
+        }
+    } ?: emptyList()
+
     /** Nombres de las calles registradas (para pruebas y para las fases siguientes). */
     @Synchronized
     fun calles(): List<String> = conReintento { c ->
@@ -492,8 +551,8 @@ fun nombreDeCalle(domicilio: String): String? {
 }
 
 /**
- * Llave para no repetir calles: sin acentos, en minúsculas y sin la palabra "calle"/"c."/"cerrada" al inicio.
- * "Calle Camelia" y "camelia" son la misma calle; "Andador Gardenia" y "Gardenia" no.
+ * Llave para no repetir calles: sin acentos, en minúsculas y sin "calle"/"c."/"avenida"/"av." al inicio.
+ * "Calle Camelia", "Av. Camelia" y "camelia" son la misma calle; "Cerrada Violeta" y "Violeta" no.
  */
 fun claveCalle(nombre: String): String {
     val sinAcentos = Normalizer.normalize(nombre, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
@@ -503,6 +562,8 @@ fun claveCalle(nombre: String): String {
         .trim()
         .removePrefix("calle ")
         .removePrefix("c ")
+        .removePrefix("avenida ")
+        .removePrefix("av ")
         .trim()
 }
 

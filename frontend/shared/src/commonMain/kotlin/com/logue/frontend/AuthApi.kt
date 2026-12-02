@@ -110,3 +110,13 @@ suspend fun obtenerConfigWeb(): ConfigWeb = try {
 } catch (e: Throwable) {
     ConfigWeb()
 }
+
+/** `GET /calles`: lista de calles de Las Camelinas, o `null` si no hay red o el servidor no responde. */
+suspend fun obtenerCalles(): List<CalleCatalogo>? = try {
+    client.get("$BASE_URL/calles") { timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS } }
+        .let { if (it.status == HttpStatusCode.OK) it.body<List<CalleCatalogo>>() else null }
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    null
+}
