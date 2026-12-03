@@ -77,7 +77,10 @@ data class Perfil(
     val estado: String = "",
     // Servicio de correo (opcionales: un servidor anterior no los manda)
     val correo: String = "",
-    val correoVerificado: Boolean = false
+    val correoVerificado: Boolean = false,
+    /** Punto 17: ubicación GPS de la casa (si el ciudadano la guardó). */
+    val lat: Double? = null,
+    val lon: Double? = null
 )
 
 /** Cuerpo de `PATCH /usuarios/yo`: el servidor cambia solo los campos que lleguen. */
@@ -121,11 +124,18 @@ data class Solicitud(
     val creadaEn: String? = null,
     val actualizadoEn: String? = null,
     /** Solo en el teléfono: el cambio todavía no llega al servidor (se hizo sin conexión). */
-    val pendienteSync: Boolean = false
+    val pendienteSync: Boolean = false,
+    // Puntos 14 y 17: solo en la ruta del repartidor
+    val nombreCiudadano: String? = null,
+    val telefonoCiudadano: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null
 )
 
 /** Estados de una solicitud (deben coincidir con `EstadoSolicitud` del backend). */
 object EstadoSolicitud {
+    /** El repartidor ya está en el domicilio surtiendo el agua (punto 14). */
+    const val EN_ATENCION = "EN_ATENCION"
     const val RECIBIDA = "RECIBIDA"
     const val EN_PROCESO = "EN_PROCESO"
     const val PROGRAMADA = "PROGRAMADA"

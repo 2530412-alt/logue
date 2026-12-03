@@ -308,7 +308,7 @@ fun Route.cuentasPublicas(
 //  Rutas con sesión: perfil (USR-21) y activación de cuentas por el delegado (USR-11)
 // ------------------------------------------------------------------------------------------
 
-internal fun User.toPerfil() = Perfil(username, role, nombre, telefono, calle, colonia, estado, correo, correoVerificado)
+internal fun User.toPerfil() = Perfil(username, role, nombre, telefono, calle, colonia, estado, correo, correoVerificado, lat, lon)
 
 fun Route.cuentasAutenticadas(users: UserRepository, avisos: Avisos? = null, gestion: Gestion? = null) {
 

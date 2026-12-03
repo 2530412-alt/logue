@@ -216,7 +216,21 @@ object Offline {
 
     suspend fun cargarSolicitudes(sesion: LoginResponse) = cargar(sesion) { listarSolicitudes(it) }
 
-    suspend fun cargarRuta(sesion: LoginResponse) = cargar(sesion) { listarEntregas(it) }
+    suspend fun cargarRuta(sesion: LoginResponse) = cargar(sesion) { listarEntregas(it, proximas = true) }
+
+    // ---- Punto 17: el trazo de las calles, guardado en el teléfono para ver el mapa sin datos ----
+    private const val CLAVE_MAPA = "mapa_calles"
+
+    /** Las calles del mapa: del servidor si hay red (y se guardan), o la última copia guardada. */
+    suspend fun callesDelMapa(): List<CalleMapa> {
+        obtenerCallesMapa()?.takeIf { it.isNotEmpty() }?.let { lista ->
+            runCatching { almacen.guardar(CLAVE_MAPA, json.encodeToString(kotlinx.serialization.builtins.ListSerializer(CalleMapa.serializer()), lista)) }
+            return lista
+        }
+        return runCatching {
+            json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(CalleMapa.serializer()), almacen.leer(CLAVE_MAPA).orEmpty())
+        }.getOrDefault(emptyList())
+    }
 
     private suspend fun cargar(sesion: LoginResponse, llamada: suspend (String) -> ApiResult<List<Solicitud>>): CargaOffline {
         val sync = sincronizarPendientes(sesion)
@@ -339,7 +353,10 @@ object Offline {
         if (!hayPrevios) {
             when (val r = actualizarEntrega(sesion.token, id, conHora)) {
                 is ApiResult.Ok -> {
-                    guardarLista(usuario, leerLista(usuario).orEmpty().map { if (it.id == r.valor.id) r.valor else it })
+                    // Se conservan nombre, teléfono y ubicación del ciudadano (vienen solo con la ruta)
+                    guardarLista(usuario, leerLista(usuario).orEmpty().map {
+                        if (it.id == r.valor.id) r.valor.copy(nombreCiudadano = it.nombreCiudadano, telefonoCiudadano = it.telefonoCiudadano, lat = it.lat, lon = it.lon) else it
+                    })
                     return Accion.Hecha(mensajeEntrega(conHora.estado))
                 }
                 ApiResult.SesionVencida -> return Accion.SesionVencida
@@ -367,6 +384,7 @@ object Offline {
 
     private fun mensajeEntrega(estado: String) = when (estado) {
         EstadoSolicitud.EN_CAMINO -> "Marcada en camino"
+        EstadoSolicitud.EN_ATENCION -> "Marcada en atención"
         EstadoSolicitud.ENTREGADA -> "Entrega registrada"
         else -> "Se registró que no se pudo entregar"
     }

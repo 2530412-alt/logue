@@ -259,7 +259,7 @@ val CATEGORIAS_RESPALDO = listOf("usuarios", "solicitudes", "pagos")
 
 private val MESES = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
 
-private val ESTADOS_PENDIENTES = setOf(EstadoSolicitud.RECIBIDA, EstadoSolicitud.EN_PROCESO, EstadoSolicitud.PROGRAMADA, EstadoSolicitud.EN_CAMINO)
+private val ESTADOS_PENDIENTES = setOf(EstadoSolicitud.RECIBIDA, EstadoSolicitud.EN_PROCESO, EstadoSolicitud.PROGRAMADA, EstadoSolicitud.EN_CAMINO, EstadoSolicitud.EN_ATENCION)
 
 // =================================================================================================
 //  Lista guardada en un archivo JSON (y en Postgres)
@@ -313,7 +313,7 @@ class ColeccionJson<T>(private val file: File, private val serializer: KSerializ
 // =================================================================================================
 
 class Gestion(
-    private val dir: File,
+    val dir: File,
     private val users: UserRepository,
     private val solicitudes: SolicitudStore,
     private val pagos: PagoStore,
@@ -434,6 +434,7 @@ class Gestion(
         val (titulo, texto) = when (despues.estado) {
             EstadoSolicitud.PROGRAMADA -> "Tu pipa ya está programada" to "Llegará el $cuando${despues.repartidor?.let { " con $it" } ?: ""}."
             EstadoSolicitud.EN_CAMINO -> "Tu pipa va en camino" to "El repartidor ya salió hacia ${despues.domicilio}."
+            EstadoSolicitud.EN_ATENCION -> "Tu pipa llegó" to "El repartidor está surtiendo el agua en ${despues.domicilio}."
             EstadoSolicitud.ENTREGADA -> "Pipa entregada" to "Se entregaron ${despues.litrosEntregados ?: despues.capacidadLitros} L. ¡Gracias!"
             EstadoSolicitud.NO_ENTREGADA -> "No se pudo entregar tu pipa" to (despues.observacion ?: "El repartidor no pudo entregar. Puedes pedir otra.")
             EstadoSolicitud.CANCELADA -> "Solicitud cancelada" to "La pipa del $cuando se canceló."
@@ -899,7 +900,8 @@ class Gestion(
         )
         if (resolucion.aprobar) {
             val u = users.find(cambio.username) ?: error("La cuenta ya no existe")
-            users.update(u.copy(calle = cambio.calleNueva, colonia = cambio.coloniaNueva))
+            // La ubicación GPS era de la casa anterior: se borra y el ciudadano guarda la nueva
+            users.update(u.copy(calle = cambio.calleNueva, colonia = cambio.coloniaNueva, lat = null, lon = null))
             registrar(por, "AUTORIZAR_CAMBIO_DOMICILIO", "USUARIO", u.username, "Autorizado por $por${comentario?.let { " · $it" } ?: ""}",
                 "${u.calle}, ${u.colonia}", "${cambio.calleNueva}, ${cambio.coloniaNueva}")
             avisar(u.username, "Tu cambio de domicilio fue autorizado", "Tu domicilio ahora es ${cambio.calleNueva}, ${cambio.coloniaNueva}.", "CUENTA")

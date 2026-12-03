@@ -241,6 +241,63 @@ private fun TarjetaDomicilioBloqueado(session: LoginResponse, perfil: Perfil, on
                 style = MaterialTheme.typography.bodySmall
             )
         }
+        UbicacionDeCasa(session, perfil, onSessionExpired)
+    }
+}
+
+/**
+ * Punto 17: el ciudadano guarda la ubicación exacta de su casa con el GPS (estando en ella).
+ * Así el repartidor ve el punto en el mapa y Google Maps lo lleva directo. Solo en el teléfono.
+ */
+@Composable
+private fun UbicacionDeCasa(session: LoginResponse, perfil: Perfil, onSessionExpired: () -> Unit) {
+    val gps = Plataforma.obtenerUbicacion ?: return
+    var lat by remember(perfil) { mutableStateOf(perfil.lat) }
+    var lon by remember(perfil) { mutableStateOf(perfil.lon) }
+    var mensaje by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var ocupado by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    Spacer(Modifier.height(14.dp))
+    Text("Ubicación exacta de tu casa", fontWeight = FontWeight.SemiBold)
+    Text(
+        if (lat != null && lon != null) "Guardada ✓ El repartidor verá el punto exacto en su mapa."
+        else "Opcional: estando en tu casa, guárdala para que la pipa llegue directo.",
+        color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall
+    )
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(
+        onClick = {
+            ocupado = true
+            mensaje = null
+            gps { punto ->
+                if (punto == null) {
+                    ocupado = false
+                    mensaje = "No se pudo leer el GPS. Enciende la ubicación del teléfono e inténtalo otra vez." to false
+                } else scope.launch {
+                    when (val r = guardarUbicacionCasa(session.token, punto.first, punto.second)) {
+                        is ApiResult.Ok -> {
+                            lat = r.valor.lat
+                            lon = r.valor.lon
+                            mensaje = "Ubicación guardada" to true
+                        }
+                        ApiResult.SesionVencida -> onSessionExpired()
+                        else -> mensaje = (r.mensajeDeError() ?: "No se pudo guardar") to false
+                    }
+                    ocupado = false
+                }
+            }
+        },
+        enabled = !ocupado,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            if (ocupado) "Leyendo GPS..." else if (lat != null) "Actualizar ubicación de mi casa" else "Guardar la ubicación de mi casa",
+            color = AppColors.Accent
+        )
+    }
+    mensaje?.let { (texto, ok) ->
+        Text(texto, color = if (ok) AppColors.Green else AppColors.Red, style = MaterialTheme.typography.bodySmall)
     }
 }
 

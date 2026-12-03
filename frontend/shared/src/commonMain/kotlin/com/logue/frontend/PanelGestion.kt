@@ -1145,3 +1145,169 @@ fun SeccionDomicilios(session: LoginResponse, recarga: Int, ancha: Boolean, onSe
         }
     }
 }
+
+// ---------------------------------------------------------------------------------------------------
+//  PUNTO 14 — REPARTIDORES: fichas, disponibilidad, zonas, carga y bitácora de asignaciones
+// ---------------------------------------------------------------------------------------------------
+
+@Composable
+fun SeccionRepartidores(session: LoginResponse, recarga: Int, ancha: Boolean, onSessionExpired: () -> Unit, onCambio: () -> Unit) {
+    var local by remember { mutableStateOf(0) }
+    var verHistorial by remember { mutableStateOf(false) }
+    var aviso by remember { mutableStateOf<AvisoPantalla?>(null) }
+    var editando by remember { mutableStateOf<ResumenRepartidor?>(null) }
+    val scope = rememberCoroutineScope()
+    val carga = cargarDatos(session, recarga * 1000 + local, onSessionExpired) { listarRepartidores(it) }
+
+    Text(
+        "Las solicitudes nuevas se asignan solas: al repartidor disponible que atiende esa calle, con menos carga ese día " +
+            "y sin otra entrega a la misma hora. Si no hay nadie, te llega un aviso para asignarla a mano.",
+        color = AppColors.TextMuted
+    )
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Repartidores", !verHistorial) { verHistorial = false }
+        Chip("Historial de asignaciones", verHistorial) { verHistorial = true }
+    }
+    Spacer(Modifier.height(12.dp))
+    aviso?.let { AvisoAccion(it.texto, it.color) { aviso = null }; Spacer(Modifier.height(12.dp)) }
+
+    if (verHistorial) {
+        HistorialAsignaciones(session, recarga * 1000 + local, onSessionExpired)
+        return
+    }
+
+    when (carga) {
+        Carga.Cargando -> EstadoCargando("Buscando repartidores...")
+        is Carga.Fallo -> EstadoError(carga.mensaje) { local++ }
+        is Carga.Lista -> if (carga.datos.isEmpty()) {
+            EstadoVacio(Icono.CAMION, "Sin repartidores", "Da de alta cuentas con rol Repartidor en «Usuarios».")
+        } else {
+            Cuadricula(carga.datos, if (ancha) 2 else 1) { r, mod ->
+                val p = r.perfil
+                val color = when (p.disponibilidad) {
+                    Disponibilidad.DISPONIBLE -> AppColors.Green
+                    Disponibilidad.OCUPADO -> AppColors.Yellow
+                    else -> AppColors.Red
+                }
+                Tarjeta(mod) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(r.nombre.ifBlank { p.username }, fontWeight = FontWeight.Bold)
+                            Text(
+                                "@${p.username}" + (if (p.numeroEmpleado.isNotBlank()) " · Empleado ${p.numeroEmpleado}" else ""),
+                                color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        StatusChip(etiquetaDisponibilidad(p.disponibilidad), color)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    if (r.telefono.isNotBlank()) InfoRow(Icono.PERFIL, "Tel. ${r.telefono}")
+                    InfoRow(Icono.MAPA, "Zona: " + (p.zonas.joinToString(", ").ifBlank { "toda la colonia" }))
+                    InfoRow(Icono.CAMION, "Hoy: ${r.hoy} de ${p.capacidadDiaria} · Pendientes: ${r.pendientes}", fuerte = true)
+                    InfoRow(Icono.CHECK, "Completadas: ${r.completadas} · No realizadas: ${r.noRealizadas}")
+                    p.ubicacionEn?.let { InfoRow(Icono.UBICACION, "Última ubicación: ${fechaHoraCorta(it)}") }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BotonSecundario("Editar ficha", { editando = r }, Modifier.weight(1f), icono = Icono.NOTA)
+                        val lat = p.lat
+                        val lon = p.lon
+                        if (lat != null && lon != null) {
+                            BotonSecundario("Ver en mapa", { Plataforma.abrirMapa("$lat,$lon") }, Modifier.weight(1f), icono = Icono.MAPA)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    editando?.let { r ->
+        val calles = rememberCalles()
+        var numero by remember(r) { mutableStateOf(r.perfil.numeroEmpleado) }
+        var disponibilidad by remember(r) { mutableStateOf(r.perfil.disponibilidad) }
+        var capacidad by remember(r) { mutableStateOf(r.perfil.capacidadDiaria.toString()) }
+        var zonas by remember(r) { mutableStateOf(r.perfil.zonas.toSet()) }
+        var error by remember(r) { mutableStateOf<String?>(null) }
+        DialogoConfirmacion(
+            titulo = "Ficha de ${r.nombre.ifBlank { r.perfil.username }}",
+            texto = "Sin calles marcadas atiende toda la colonia.",
+            confirmar = "Guardar",
+            onCerrar = { editando = null },
+            onConfirmar = {
+                val cap = capacidad.trim().toIntOrNull()
+                if (cap == null || cap !in 1..50) error = "La capacidad diaria va de 1 a 50 entregas"
+                else {
+                    editando = null
+                    scope.launch {
+                        val cambio = CambioRepartidor(numero.trim(), disponibilidad, zonas.toList(), cap)
+                        when (val res = actualizarRepartidor(session.token, r.perfil.username, cambio)) {
+                            is ApiResult.Ok -> aviso = AvisoPantalla("Ficha de ${r.perfil.username} guardada", AppColors.Green)
+                            ApiResult.SesionVencida -> onSessionExpired()
+                            else -> aviso = AvisoPantalla(res.mensajeDeError() ?: "No se pudo guardar", AppColors.Red)
+                        }
+                        local++
+                        onCambio()
+                    }
+                }
+            }
+        ) {
+            OutlinedTextField(
+                value = numero, onValueChange = { numero = it.take(20) }, singleLine = true,
+                label = { Text("Número de empleado") }, shape = RoundedCornerShape(14.dp),
+                colors = authFieldColors(), modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = capacidad, onValueChange = { capacidad = it.filter(Char::isDigit).take(2); error = null }, singleLine = true,
+                label = { Text("Entregas por día (capacidad)") }, shape = RoundedCornerShape(14.dp),
+                colors = authFieldColors(), modifier = Modifier.fillMaxWidth()
+            )
+            Text("Disponibilidad", fontWeight = FontWeight.SemiBold)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(Disponibilidad.DISPONIBLE, Disponibilidad.OCUPADO, Disponibilidad.FUERA_DE_SERVICIO, Disponibilidad.INACTIVO).forEach { d ->
+                    Chip(etiquetaDisponibilidad(d), disponibilidad == d) { disponibilidad = d }
+                }
+            }
+            Text("Calles que atiende (${zonas.size})", fontWeight = FontWeight.SemiBold)
+            Column(Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                calles.forEach { c ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .clickable { zonas = if (c in zonas) zonas - c else zonas + c },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = c in zonas, onCheckedChange = { zonas = if (it) zonas + c else zonas - c },
+                            colors = CheckboxDefaults.colors(checkedColor = AppColors.Accent))
+                        Text(c, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+            error?.let { Text(it, color = AppColors.Red, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun HistorialAsignaciones(session: LoginResponse, recarga: Int, onSessionExpired: () -> Unit) {
+    var local by remember { mutableStateOf(0) }
+    when (val carga = cargarDatos(session, recarga * 1000 + local, onSessionExpired) { historialAsignaciones(it) }) {
+        Carga.Cargando -> EstadoCargando("Cargando historial...")
+        is Carga.Fallo -> EstadoError(carga.mensaje) { local++ }
+        is Carga.Lista -> if (carga.datos.isEmpty()) {
+            EstadoVacio(Icono.LISTA, "Sin asignaciones", "Aquí quedan las asignaciones automáticas, manuales y los conflictos de sincronización.")
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                carga.datos.take(200).forEach { b ->
+                    val conflicto = b.resultado != "OK"
+                    Tarjeta(borde = if (conflicto) AppColors.Red else AppColors.Border) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(fechaHoraCorta(b.fecha), color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            StatusChip(if (conflicto) "Conflicto" else b.usuario, if (conflicto) AppColors.Red else AppColors.Blue)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text(b.detalle, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+    }
+}

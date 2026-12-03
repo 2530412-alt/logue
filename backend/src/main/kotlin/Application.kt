@@ -36,7 +36,9 @@ fun Application.aquaGoModule(
     /** `true` en el servidor real: respaldo diario automático y limpieza de lo vencido (no en las pruebas). */
     mantenimiento: Boolean = false,
     /** OCR de los recibos de predial (Fase 5). En las pruebas se cambia por uno de mentiras. */
-    lector: LectorRecibos = LectorTesseract()
+    lector: LectorRecibos = LectorTesseract(),
+    /** Punto 14: buscar repartidor automáticamente al crear cada solicitud. */
+    asignacionAutomatica: Boolean = true
 ) {
     configureLogging()
     configureCors(corsOrigins)
@@ -45,7 +47,7 @@ fun Application.aquaGoModule(
     configureSecurity(tokens)
     configureRateLimit(loginsPerMinute)
     val gestion = Gestion(gestionDir, users, solicitudes, pagos, clock, lector = lector)
-    configureRouting(users, pagos, remote, tokens, attempts, recovery, solicitudes, clock, syncLog, integraciones, gestion)
+    configureRouting(users, pagos, remote, tokens, attempts, recovery, solicitudes, clock, syncLog, integraciones, gestion, asignacionAutomatica)
     if (mantenimiento) programarMantenimiento(gestion)
 }
 

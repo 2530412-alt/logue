@@ -29,7 +29,10 @@ data class User(
     /** Correo electrónico de la cuenta (avisos, códigos y «Iniciar sesión con Google»). */
     val correo: String = "",
     /** `true` cuando el usuario escribió el código que le llegó al correo (o entró con esa cuenta de Google). */
-    val correoVerificado: Boolean = false
+    val correoVerificado: Boolean = false,
+    // --- Punto 17: ubicación GPS de la casa (la guarda el ciudadano desde su teléfono) ---
+    val lat: Double? = null,
+    val lon: Double? = null
 )
 
 /** Estados de una cuenta. Una cuenta nueva queda EN_REVISION hasta que el delegado valida su comprobante (USR-11). */
@@ -54,7 +57,9 @@ data class Perfil(
     val colonia: String,
     val estado: String,
     val correo: String = "",
-    val correoVerificado: Boolean = false
+    val correoVerificado: Boolean = false,
+    val lat: Double? = null,
+    val lon: Double? = null
 )
 
 /** Cuerpo de `PATCH /usuarios/yo`: solo se cambian los campos que vengan. */

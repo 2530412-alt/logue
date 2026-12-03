@@ -20,17 +20,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /*
- * Pantalla del REPARTIDOR (rol OPERADOR): «Mi ruta de hoy».
- * Las entregas llegan ya ordenadas por el servidor (orden que puso el delegado y luego la hora).
- * Cada entrega se marca En camino / Entregada (con litros) / No entregada (con observación).
+ * Pantalla del REPARTIDOR (rol OPERADOR): «Mi ruta».
+ * Las entregas llegan ya ordenadas por el servidor (hoy primero, luego los próximos días).
+ * Estados: Asignado → En camino → En atención → Completado (Entregada) / No realizado (No entregada).
  * Sin señal, el cambio se guarda en el teléfono y se sube solo después (ver Offline.kt).
- *
- * El backend no guarda coordenadas, así que en lugar de dibujar un mapa inventado se ofrece
- * «Cómo llegar», que abre la dirección en la app de mapas del teléfono.
+ * «Ver ubicación» abre el mapa de la colonia guardado en el teléfono; «Cómo llegar» abre Google Maps.
  */
-
-/** Zona de servicio del proyecto: se agrega a la búsqueda de «Cómo llegar». */
-private const val ZONA_SERVICIO = "Santiago Tulantepec, Hidalgo"
 
 private sealed interface DialogoEntrega {
     val entrega: Solicitud
@@ -50,7 +45,13 @@ fun OperadorScreen(
     var aviso by remember { mutableStateOf<AvisoPantalla?>(null) }
     var dialogo by remember { mutableStateOf<DialogoEntrega?>(null) }
     var trabajando by remember { mutableStateOf(false) }
+    var verMapa by remember { mutableStateOf<Solicitud?>(null) }
     val scope = rememberCoroutineScope()
+
+    verMapa?.let { e ->
+        MapaEntregaScreen(e, onBack = { verMapa = null })
+        return
+    }
 
     LaunchedEffect(session.token, recarga) {
         if (carga !is CargaOffline.Listo) carga = null
@@ -73,9 +74,27 @@ fun OperadorScreen(
     }
 
     val datos = (carga as? CargaOffline.Listo)?.datos
-    val ruta = datos?.lista.orEmpty()
+    val hoy = Plataforma.fechaLocal(0)
+    val todas = datos?.lista.orEmpty()
+    // Contadores y avance: solo las paradas de hoy (las de días siguientes se muestran aparte)
+    val ruta = todas.filter { it.dia <= hoy }
+    val proximas = todas.filter { it.dia > hoy }.groupBy { it.dia }.toList().sortedBy { it.first }
     val terminadas = ruta.count { esFinal(it.estado) }
     val siguiente = ruta.firstOrNull { !esFinal(it.estado) }?.id
+
+    @Composable
+    fun Parada(numero: Int, e: Solicitud, esSiguiente: Boolean) = ParadaCard(
+        numero = numero,
+        e = e,
+        esSiguiente = esSiguiente,
+        enabled = !trabajando,
+        onVerUbicacion = { verMapa = e },
+        onComoLlegar = { abrirRuta(e) },
+        onEnCamino = { guardar(e.id, CambioEntrega(EstadoSolicitud.EN_CAMINO)) },
+        onEnAtencion = { guardar(e.id, CambioEntrega(EstadoSolicitud.EN_ATENCION)) },
+        onEntregada = { dialogo = DialogoEntrega.Entregada(e) },
+        onNoEntregada = { dialogo = DialogoEntrega.NoEntregada(e) }
+    )
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         AppHeader(
@@ -110,6 +129,7 @@ fun OperadorScreen(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             aviso?.let { AvisoAccion(it.texto, it.color) { aviso = null } }
             if (datos != null) AvisoSinConexion(datos.desdeCopia, datos.pendientes) { recarga++ }
+            TarjetaDisponibilidad(session, onSessionExpired)
 
             TituloSeccion("Paradas", "En el orden en que debes visitarlas") {
                 TextButton(onClick = { recarga++ }) {
@@ -123,20 +143,15 @@ fun OperadorScreen(
                 null -> EstadoCargando("Cargando tu ruta...")
                 is CargaOffline.Fallo -> EstadoError(c.mensaje) { recarga++ }
                 CargaOffline.SesionVencida -> EstadoCargando()
-                is CargaOffline.Listo -> if (ruta.isEmpty()) {
-                    EstadoVacio(Icono.CAMION, "Sin entregas para hoy", "Cuando el delegado te asigne pipas aparecerán aquí, en orden.")
-                } else {
-                    ruta.forEachIndexed { i, e ->
-                        ParadaCard(
-                            numero = e.orden ?: (i + 1),
-                            e = e,
-                            esSiguiente = e.id == siguiente,
-                            enabled = !trabajando,
-                            onComoLlegar = { Plataforma.abrirMapa(listOf(e.domicilio, e.colonia, ZONA_SERVICIO).filter { it.isNotBlank() }.joinToString(", ")) },
-                            onEnCamino = { guardar(e.id, CambioEntrega(EstadoSolicitud.EN_CAMINO)) },
-                            onEntregada = { dialogo = DialogoEntrega.Entregada(e) },
-                            onNoEntregada = { dialogo = DialogoEntrega.NoEntregada(e) }
-                        )
+                is CargaOffline.Listo -> {
+                    if (ruta.isEmpty()) {
+                        EstadoVacio(Icono.CAMION, "Sin entregas para hoy", "Cuando se te asignen pipas aparecerán aquí, en orden.")
+                    } else {
+                        ruta.forEachIndexed { i, e -> Parada(e.orden ?: (i + 1), e, e.id == siguiente) }
+                    }
+                    proximas.forEach { (dia, lista) ->
+                        TituloSeccion(formatDia(dia), "${lista.size} ${if (lista.size == 1) "entrega asignada" else "entregas asignadas"}")
+                        lista.forEachIndexed { i, e -> Parada(e.orden ?: (i + 1), e, false) }
                     }
                 }
             }
@@ -228,8 +243,10 @@ private fun ParadaCard(
     e: Solicitud,
     esSiguiente: Boolean,
     enabled: Boolean,
+    onVerUbicacion: () -> Unit,
     onComoLlegar: () -> Unit,
     onEnCamino: () -> Unit,
+    onEnAtencion: () -> Unit,
     onEntregada: () -> Unit,
     onNoEntregada: () -> Unit
 ) {
@@ -255,7 +272,8 @@ private fun ParadaCard(
             InfoRow(Icono.UBICACION, listOf(e.domicilio, e.colonia).filter { it.isNotBlank() }.joinToString(", "), fuerte = true)
             e.referencia?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Referencia: $it") }
             InfoRow(Icono.GOTA, "${formatLitros(e.capacidadLitros)} L" + (e.litrosEntregados?.takeIf { e.estado == EstadoSolicitud.ENTREGADA }?.let { " · entregados ${formatLitros(it)} L" } ?: ""), fuerte = true)
-            InfoRow(Icono.PERSONA, "Ciudadano: ${e.username}")
+            InfoRow(Icono.PERSONA, "Ciudadano: ${e.nombreCiudadano ?: e.username}")
+            e.telefonoCiudadano?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.PERFIL, "Teléfono: $it") }
             e.notas?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Notas: $it") }
             if (e.estado == EstadoSolicitud.NO_ENTREGADA || (e.estado == EstadoSolicitud.ENTREGADA && e.observacion != null)) {
                 e.observacion?.let { InfoRow(Icono.ALERTA, it, color = if (e.estado == EstadoSolicitud.NO_ENTREGADA) AppColors.Red else AppColors.TextMuted) }
@@ -264,22 +282,112 @@ private fun ParadaCard(
         }
         if (e.pendienteSync) {
             Spacer(Modifier.height(10.dp))
-            StatusChip("Pendiente de subir", AppColors.Yellow)
+            StatusChip("Pendiente de sincronización", AppColors.Yellow)
         }
         if (!terminada) {
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                BotonSecundario("Ver ubicación", onVerUbicacion, Modifier.weight(1f), icono = Icono.UBICACION)
                 BotonSecundario("Cómo llegar", onComoLlegar, Modifier.weight(1f), icono = Icono.MAPA)
-                if (e.estado != EstadoSolicitud.EN_CAMINO) {
-                    BotonColor("En camino", AppColors.Blue, onEnCamino, Modifier.weight(1f), icono = Icono.CAMION, enabled = enabled)
-                }
+            }
+            Spacer(Modifier.height(8.dp))
+            when (e.estado) {
+                EstadoSolicitud.EN_CAMINO ->
+                    BotonColor("Llegué: en atención", AppColors.Blue, onEnAtencion, Modifier.fillMaxWidth(), icono = Icono.UBICACION, enabled = enabled)
+                EstadoSolicitud.EN_ATENCION -> Unit
+                else ->
+                    BotonColor("En camino", AppColors.Blue, onEnCamino, Modifier.fillMaxWidth(), icono = Icono.CAMION, enabled = enabled)
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BotonColor("Entregada", AppColors.Green, onEntregada, Modifier.weight(1f), icono = Icono.CHECK, enabled = enabled)
-                BotonSecundario("No entregada", onNoEntregada, Modifier.weight(1f), color = AppColors.Red, enabled = enabled)
+                BotonColor("Completada", AppColors.Green, onEntregada, Modifier.weight(1f), icono = Icono.CHECK, enabled = enabled)
+                BotonSecundario("No realizada", onNoEntregada, Modifier.weight(1f), color = AppColors.Red, enabled = enabled)
             }
         }
+    }
+}
+
+/** Punto 14: el repartidor marca si está disponible; con eso el sistema decide si le asigna pipas. */
+@Composable
+private fun TarjetaDisponibilidad(session: LoginResponse, onSessionExpired: () -> Unit) {
+    var ficha by remember { mutableStateOf<PerfilRepartidor?>(null) }
+    var mensaje by remember { mutableStateOf<String?>(null) }
+    var ocupado by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(session.token) {
+        when (val r = miFichaRepartidor(session.token)) {
+            is ApiResult.Ok -> ficha = r.valor
+            ApiResult.SesionVencida -> onSessionExpired()
+            else -> Unit // sin señal: la tarjeta no se muestra y la ruta sigue funcionando
+        }
+    }
+    val f = ficha ?: return
+    Tarjeta {
+        Text("Mi disponibilidad", fontWeight = FontWeight.Bold)
+        Text(
+            if (f.numeroEmpleado.isNotBlank()) "Empleado ${f.numeroEmpleado}" + (if (f.zonas.isNotEmpty()) " · Zona: ${f.zonas.joinToString(", ")}" else " · Toda la colonia")
+            else "Solo se te asignan pipas cuando estás disponible",
+            color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(Disponibilidad.DISPONIBLE, Disponibilidad.OCUPADO, Disponibilidad.FUERA_DE_SERVICIO).forEach { d ->
+                val activo = f.disponibilidad == d
+                val color = when (d) {
+                    Disponibilidad.DISPONIBLE -> AppColors.Green
+                    Disponibilidad.OCUPADO -> AppColors.Yellow
+                    else -> AppColors.Red
+                }
+                Box(
+                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                        .background(if (activo) color else AppColors.SurfaceAlt)
+                        .clickable(enabled = !ocupado && !activo) {
+                            ocupado = true
+                            mensaje = null
+                            scope.launch {
+                                when (val r = cambiarMiDisponibilidad(session.token, d)) {
+                                    is ApiResult.Ok -> ficha = r.valor
+                                    ApiResult.SesionVencida -> onSessionExpired()
+                                    else -> mensaje = r.mensajeDeError()
+                                }
+                                ocupado = false
+                            }
+                        }
+                        .padding(vertical = 10.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        etiquetaDisponibilidad(d),
+                        color = if (activo) Color.White else AppColors.TextMuted,
+                        fontWeight = if (activo) FontWeight.Bold else FontWeight.Normal,
+                        style = MaterialTheme.typography.labelMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+            }
+        }
+        val gps = Plataforma.obtenerUbicacion
+        if (gps != null) {
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = {
+                mensaje = "Leyendo GPS..."
+                gps { punto ->
+                    if (punto == null) mensaje = "No se pudo leer el GPS. Revisa que la ubicación esté encendida."
+                    else scope.launch {
+                        mensaje = when (val r = enviarMiUbicacionRepartidor(session.token, punto.first, punto.second)) {
+                            is ApiResult.Ok -> { ficha = r.valor; "Ubicación enviada al delegado" }
+                            ApiResult.SesionVencida -> { onSessionExpired(); null }
+                            else -> r.mensajeDeError()
+                        }
+                    }
+                }
+            }) {
+                AppIcon(Icono.UBICACION, AppColors.Accent, 16.dp)
+                Spacer(Modifier.width(6.dp))
+                Text("Compartir mi ubicación actual", color = AppColors.Accent)
+            }
+        }
+        mensaje?.let { Text(it, color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall) }
     }
 }
 

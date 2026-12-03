@@ -47,7 +47,7 @@ private val ESTADOS_QUE_LIBERAN = setOf(EstadoSolicitud.CANCELADA, EstadoSolicit
 private val ESTADOS_CANCELABLES = setOf(EstadoSolicitud.RECIBIDA, EstadoSolicitud.EN_PROCESO, EstadoSolicitud.PROGRAMADA)
 
 /** Estados que el repartidor puede poner desde su ruta. */
-private val ESTADOS_DE_ENTREGA = setOf(EstadoSolicitud.EN_CAMINO, EstadoSolicitud.ENTREGADA, EstadoSolicitud.NO_ENTREGADA)
+private val ESTADOS_DE_ENTREGA = setOf(EstadoSolicitud.EN_CAMINO, EstadoSolicitud.EN_ATENCION, EstadoSolicitud.ENTREGADA, EstadoSolicitud.NO_ENTREGADA)
 
 /** `GET /horarios`: días que el ciudadano puede elegir y, en cada uno, qué horas siguen libres. */
 @Serializable
@@ -438,9 +438,32 @@ fun Route.operacionRoutes(
     syncLog: SyncLog,
     clock: Clock = Clock.systemUTC(),
     avisos: Avisos? = null,
-    gestion: Gestion? = null
+    gestion: Gestion? = null,
+    repartidores: Repartidores? = null,
+    asignacionAutomatica: Boolean = false
 ) {
     val ops = Operaciones(solicitudes, users, clock)
+    val sistema = Session("sistema", Roles.ADMIN)
+
+    /**
+     * Punto 14: al crearse la solicitud se busca al repartidor más adecuado. Si no hay, queda
+     * «Pendiente de asignación» (RECIBIDA) y se avisa al delegado. Devuelve la solicitud como quedó.
+     */
+    fun asignarAutomatico(s: Solicitud): Solicitud {
+        if (!asignacionAutomatica || repartidores == null) return s
+        val elegido = repartidores.elegir(s)
+        if (elegido == null) {
+            gestion?.avisar(PARA_DELEGADO, "Solicitud pendiente de asignación", "No hay repartidor disponible para la pipa de ${s.username} (${s.domicilio}, ${s.dia} ${s.hora}). Asígnala a mano.", "ALERTA")
+            return s
+        }
+        val r = ops.asignar(s.id, Asignacion(elegido))
+        val asignada = r.solicitud
+        if (!r.ok || asignada == null) return s
+        gestion?.cambioSolicitud(sistema, s, asignada, "ASIGNAR_AUTO")
+        gestion?.avisar(elegido, "Nueva entrega asignada", "Pipa de ${asignada.capacidadLitros} L para ${asignada.domicilio} el ${asignada.dia} a las ${asignada.hora} h.", "SOLICITUD")
+        avisos?.solicitudActualizada(asignada)
+        return asignada
+    }
 
     /** Bitácora y avisos dentro de la app (Gestion.kt) cuando una solicitud se crea o cambia. */
     fun registrarCambio(actor: Session, antes: Solicitud?, r: Resultado, accion: String) {
@@ -466,8 +489,12 @@ fun Route.operacionRoutes(
         if (!call.requireRole(Roles.CIUDADANO)) return@post
         val req = call.leer<NuevaSolicitud>() ?: return@post
         val r = ops.crear(call.session.username, req)
-        if (r.status == HttpStatusCode.Created) registrarCambio(call.session, null, r, "CREAR")
-        call.responder(r)
+        if (r.status == HttpStatusCode.Created && r.solicitud != null) {
+            registrarCambio(call.session, null, r, "CREAR")
+            call.respond(HttpStatusCode.Created, asignarAutomatico(r.solicitud))
+        } else {
+            call.responder(r)
+        }
     }
 
     // PATCH /solicitudes/{id}/cancelar -> 200 + Solicitud | 404 | 409 ya va en camino
@@ -488,6 +515,9 @@ fun Route.operacionRoutes(
         val previa = solicitudes.find(id)
         val r = ops.asignar(id, req)
         registrarCambio(call.session, previa, r, "ASIGNAR")
+        r.solicitud?.takeIf { r.ok && !it.repartidor.equals(previa?.repartidor, ignoreCase = true) }?.let { s ->
+            gestion?.avisar(s.repartidor.orEmpty(), "Nueva entrega asignada", "Pipa de ${s.capacidadLitros} L para ${s.domicilio} el ${s.dia} a las ${s.hora} h.", "SOLICITUD")
+        }
         call.responderYAvisar(r, previa?.estado)
     }
 
@@ -531,6 +561,10 @@ fun Route.operacionRoutes(
                 val r = ops.aplicar(session, op)
                 syncLog.add(op.id)
                 registrarCambio(session, previa, r, "SYNC_${op.tipo}")
+                if (r.ok && previa == null && r.solicitud != null && op.tipo == TiposOperacion.CREAR_SOLICITUD) asignarAutomatico(r.solicitud)
+                // Punto 16: lo que no se pudo aplicar (por ejemplo, el delegado canceló mientras el repartidor
+                // estaba sin señal) no se sobrescribe: se informa y queda en la bitácora como conflicto
+                if (!r.ok) gestion?.registrar(session.username, "CONFLICTO_SYNC", "SOLICITUD", op.entidadId, "${op.tipo}: ${r.mensaje.orEmpty()}", resultado = "CONFLICTO")
                 if (r.ok && r.solicitud != null && r.solicitud.estado != antes) avisos?.solicitudActualizada(r.solicitud)
                 ResultadoSync(op.id, r.ok, if (r.ok) null else r.mensaje)
             }

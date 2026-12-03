@@ -13,6 +13,7 @@ fun etiquetaEstado(estado: String): String = when (estado) {
     EstadoSolicitud.EN_PROCESO -> "En proceso"
     EstadoSolicitud.PROGRAMADA -> "Programada"
     EstadoSolicitud.EN_CAMINO -> "En camino"
+    EstadoSolicitud.EN_ATENCION -> "En atención"
     EstadoSolicitud.ENTREGADA -> "Entregada"
     EstadoSolicitud.CANCELADA -> "Cancelada"
     EstadoSolicitud.NO_ENTREGADA -> "No entregada"
@@ -23,7 +24,7 @@ fun etiquetaEstado(estado: String): String = when (estado) {
 fun colorEstado(estado: String): Color = when (estado) {
     EstadoSolicitud.RECIBIDA, EstadoSolicitud.EN_PROCESO -> AppColors.Yellow
     EstadoSolicitud.PROGRAMADA -> AppColors.Accent
-    EstadoSolicitud.EN_CAMINO -> AppColors.Blue
+    EstadoSolicitud.EN_CAMINO, EstadoSolicitud.EN_ATENCION -> AppColors.Blue
     EstadoSolicitud.ENTREGADA -> AppColors.Green
     EstadoSolicitud.CANCELADA -> AppColors.Red
     EstadoSolicitud.NO_ENTREGADA -> AppColors.Red

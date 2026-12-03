@@ -150,10 +150,12 @@ suspend fun listarSolicitudes(token: String): ApiResult<List<Solicitud>> = petic
 )
 
 /** `GET /entregas`: la ruta de hoy del repartidor (ENT-01). */
-suspend fun listarEntregas(token: String): ApiResult<List<Solicitud>> = peticion(
+suspend fun listarEntregas(token: String, proximas: Boolean = false): ApiResult<List<Solicitud>> = peticion(
     hacer = {
         client.get("$BASE_URL/entregas") {
             bearerAuth(token)
+            // Punto 16: hoy y los próximos días, para tenerlos en el teléfono aunque no haya datos
+            if (proximas) parameter("proximas", "true")
             timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS }
         }
     },
@@ -188,6 +190,22 @@ suspend fun verificarCorreoDeRegistro(usuario: String, codigo: String): ApiResul
         client.post("$BASE_URL/registro/verificar-correo") {
             contentType(ContentType.Application.Json)
             setBody(VerificarCorreoRegistro(usuario.trim(), codigo.trim()))
+            timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS }
+        }
+    },
+    leer = { }
+)
+
+
+@kotlinx.serialization.Serializable
+data class ReenviarCodigo(val usuario: String)
+
+/** `POST /registro/reenviar-codigo` (punto 15): manda otro código al correo de la cuenta recién creada. */
+suspend fun reenviarCodigoRegistro(usuario: String): ApiResult<Unit> = peticion(
+    hacer = {
+        client.post("$BASE_URL/registro/reenviar-codigo") {
+            contentType(ContentType.Application.Json)
+            setBody(ReenviarCodigo(usuario.trim()))
             timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS }
         }
     },

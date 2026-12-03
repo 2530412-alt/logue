@@ -188,6 +188,65 @@ data class PeticionCambioDomicilio(val calleNueva: String, val motivo: String)
 @Serializable
 data class ResolucionCambioDomicilio(val aprobar: Boolean, val comentario: String? = null)
 
+/** Punto 17: una calle con su trazo, para dibujar el mapa en el teléfono (también sin datos). */
+@Serializable
+data class CalleMapa(val nombre: String, val oficial: Boolean = false, val trazos: List<List<List<Double>>> = emptyList())
+
+/** Punto 14: ficha del repartidor. */
+@Serializable
+data class PerfilRepartidor(
+    val username: String,
+    val numeroEmpleado: String = "",
+    val disponibilidad: String = "DISPONIBLE",
+    val zonas: List<String> = emptyList(),
+    val capacidadDiaria: Int = 8,
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val ubicacionEn: String? = null
+)
+
+@Serializable
+data class ResumenRepartidor(
+    val perfil: PerfilRepartidor,
+    val nombre: String,
+    val telefono: String = "",
+    val cuenta: String = "",
+    val pendientes: Int = 0,
+    val hoy: Int = 0,
+    val completadas: Int = 0,
+    val noRealizadas: Int = 0,
+    val historial: Int = 0
+)
+
+@Serializable
+data class CambioRepartidor(
+    val numeroEmpleado: String? = null,
+    val disponibilidad: String? = null,
+    val zonas: List<String>? = null,
+    val capacidadDiaria: Int? = null
+)
+
+@Serializable
+data class CambioDisponibilidad(val disponibilidad: String)
+
+@Serializable
+data class Ubicacion(val lat: Double, val lon: Double)
+
+object Disponibilidad {
+    const val DISPONIBLE = "DISPONIBLE"
+    const val OCUPADO = "OCUPADO"
+    const val FUERA_DE_SERVICIO = "FUERA_DE_SERVICIO"
+    const val INACTIVO = "INACTIVO"
+}
+
+fun etiquetaDisponibilidad(d: String): String = when (d) {
+    Disponibilidad.DISPONIBLE -> "Disponible"
+    Disponibilidad.OCUPADO -> "Ocupado"
+    Disponibilidad.FUERA_DE_SERVICIO -> "Fuera de servicio"
+    Disponibilidad.INACTIVO -> "Inactivo"
+    else -> d
+}
+
 /** La colonia que el sistema asigna a los ciudadanos (no se elige). */
 const val COLONIA_AUTORIZADA = "Las Camelinas"
 
@@ -263,6 +322,36 @@ suspend fun marcarAvisosLeidos(token: String): ApiResult<Unit> = peticion(
 )
 
 suspend fun crearRespaldo(token: String): ApiResult<InfoRespaldo> = enviar(token, "/respaldos")
+
+// ---- Punto 14: repartidores ----
+suspend fun listarRepartidores(token: String): ApiResult<List<ResumenRepartidor>> = obtener(token, "/repartidores")
+
+suspend fun actualizarRepartidor(token: String, username: String, cambio: CambioRepartidor): ApiResult<PerfilRepartidor> =
+    enviarJson(token, "/repartidores/${username.encodeURLPathPart()}", cambio)
+
+suspend fun historialAsignaciones(token: String): ApiResult<List<RegistroBitacora>> = obtener(token, "/asignaciones/historial")
+
+suspend fun miFichaRepartidor(token: String): ApiResult<PerfilRepartidor> = obtener(token, "/repartidores/yo")
+
+suspend fun cambiarMiDisponibilidad(token: String, disponibilidad: String): ApiResult<PerfilRepartidor> =
+    enviarJson(token, "/repartidores/yo/disponibilidad", CambioDisponibilidad(disponibilidad))
+
+suspend fun enviarMiUbicacionRepartidor(token: String, lat: Double, lon: Double): ApiResult<PerfilRepartidor> =
+    enviarJson(token, "/repartidores/yo/ubicacion", Ubicacion(lat, lon))
+
+// ---- Punto 17: ubicación de la casa y mapa ----
+suspend fun guardarUbicacionCasa(token: String, lat: Double, lon: Double): ApiResult<Perfil> =
+    enviarJson(token, "/usuarios/yo/ubicacion", Ubicacion(lat, lon))
+
+/** Público. `null` si no hay red. */
+suspend fun obtenerCallesMapa(): List<CalleMapa>? = try {
+    client.get("$BASE_URL/calles/mapa") { timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS } }
+        .takeIf { it.status.isSuccess() }?.body<List<CalleMapa>>()
+} catch (e: kotlin.coroutines.cancellation.CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    null
+}
 
 // ---- Punto 13: cambio de domicilio ----
 suspend fun pedirCambioDomicilio(token: String, calleNueva: String, motivo: String): ApiResult<CambioDomicilio> =

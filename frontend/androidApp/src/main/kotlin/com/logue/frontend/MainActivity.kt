@@ -20,6 +20,23 @@ class MainActivity : FragmentActivity() {
     // Se piden juntos porque Android solo muestra una solicitud de permisos a la vez. Si los niega, la app funciona igual.
     private val lanzadorPermisos = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
 
+    // Punto 17: ubicación GPS (casa del ciudadano y posición del repartidor). Se pide solo cuando se usa.
+    private var esperandoUbicacion: ((Pair<Double, Double>?) -> Unit)? = null
+    private val lanzadorUbicacion = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permisos ->
+        val alTener = esperandoUbicacion ?: return@registerForActivityResult
+        esperandoUbicacion = null
+        if (permisos.values.any { it }) leerUbicacion(alTener) else alTener(null)
+    }
+
+    private fun tienePermisoUbicacion() =
+        checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private fun leerUbicacion(alTener: (Pair<Double, Double>?) -> Unit) {
+        if (!tienePermisoUbicacion()) { alTener(null); return }
+        PlataformaAndroid.leerUbicacion(this, alTener)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Diseño claro: íconos oscuros en las barras del sistema
         enableEdgeToEdge(
@@ -30,6 +47,14 @@ class MainActivity : FragmentActivity() {
         // Servidor de local.properties (SERVIDOR_URL). Vacío = la nube; "local" = 10.0.2.2:8081 (emulador)
         // PlataformaAndroid también guarda la sesión, la copia sin conexión y programa la sincronización
         PlataformaAndroid.iniciar(this, BuildConfig.SERVIDOR_URL)
+        Plataforma.obtenerUbicacion = { alTener ->
+            if (tienePermisoUbicacion()) {
+                leerUbicacion(alTener)
+            } else {
+                esperandoUbicacion = alTener
+                lanzadorUbicacion.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
+        }
         pedirPermisos()
 
         setContent {

@@ -244,7 +244,7 @@ fun SolicitudCard(s: Solicitud, enabled: Boolean = true, onCancelar: (() -> Unit
         }
         if (s.pendienteSync) {
             Spacer(Modifier.height(10.dp))
-            StatusChip("Pendiente de subir", AppColors.Yellow)
+            StatusChip("Pendiente de sincronización", AppColors.Yellow)
         }
         if (onCancelar != null && esCancelable(s.estado)) {
             Spacer(Modifier.height(12.dp))

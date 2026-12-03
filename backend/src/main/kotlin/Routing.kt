@@ -44,8 +44,11 @@ fun Application.configureRouting(
     clock: java.time.Clock = java.time.Clock.systemUTC(),
     syncLog: SyncLog = defaultSyncLog(),
     integraciones: Integraciones = Integraciones(),
-    gestion: Gestion = Gestion(dataDir(), users, solicitudes, pagos, clock)
+    gestion: Gestion = Gestion(dataDir(), users, solicitudes, pagos, clock),
+    /** Punto 14: asignar repartidor solo al crear la solicitud (en el servidor real sí; en las pruebas se elige). */
+    asignacionAutomatica: Boolean = false
 ) {
+    val repartidores = Repartidores(gestion.dir, users, solicitudes, gestion, clock)
     // Servicio de correo (Correo.kt): avisos de solicitudes, cuenta aprobada, códigos y reportes
     val avisos = Avisos(integraciones.correos, users)
     // Los avisos del delegado (nueva solicitud, cuenta por revisar...) también le llegan por correo
@@ -66,6 +69,8 @@ fun Application.configureRouting(
         // GET /salud -> estado, plataforma y commit desplegado (SRV-13). Público: lo usa la app para despertar al servidor
         // GET /calles -> lista de calles de Las Camelinas para elegir (pública)
         callesRoutes()
+        // GET /calles/mapa -> el trazo de todas las calles, para el mapa del repartidor sin conexión
+        callesMapaRoutes()
         // GET /publico/resumen -> litros entregados este mes (portada de la página)
         publicoRoutes(gestion)
 
@@ -148,9 +153,11 @@ fun Application.configureRouting(
 
             cuentasAutenticadas(users, avisos, gestion)
             correoAutenticadas(users, solicitudes, integraciones, avisos, clock)
-            solicitudesRoutes(solicitudes, clock)
+            solicitudesRoutes(solicitudes, clock) { repartidores.enriquecer(it) }
             // Integracion AquaGo: pedir/cancelar pipa, asignar rutas, cerrar entregas, /sync y usuarios (Operacion.kt)
-            operacionRoutes(solicitudes, users, syncLog, clock, avisos, gestion)
+            operacionRoutes(solicitudes, users, syncLog, clock, avisos, gestion, repartidores, asignacionAutomatica)
+            // Punto 14: repartidores, disponibilidad y ubicación (Repartidores.kt)
+            repartidoresRoutes(repartidores, users, gestion)
             // Tablero, estadísticas por calle, papelera, respaldos, bitácora y avisos (GestionRoutes.kt)
             gestionRoutes(gestion)
 

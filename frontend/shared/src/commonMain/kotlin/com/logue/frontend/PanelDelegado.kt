@@ -35,6 +35,7 @@ private enum class Seccion(val titulo: String, val icono: Icono) {
     INICIO("Inicio", Icono.INICIO),
     SOLICITUDES("Solicitudes", Icono.GOTA),
     RUTAS("Rutas del día", Icono.CAMION),
+    REPARTIDORES("Repartidores", Icono.PERSONA),
     CALLES("Calles y mapa", Icono.MAPA),
     USUARIOS("Usuarios", Icono.PERSONA),
     DOMICILIOS("Domicilios", Icono.UBICACION),
@@ -141,6 +142,7 @@ fun PanelDelegado(
                         Seccion.PAPELERA -> SeccionPapelera(session, recarga, ancha, onSessionExpired, onCambio = { recarga++ })
                         Seccion.BITACORA -> SeccionBitacora(session, recarga, ancha, onSessionExpired)
                         Seccion.DOMICILIOS -> SeccionDomicilios(session, recarga, ancha, onSessionExpired, onCambio = { recarga++ })
+                        Seccion.REPARTIDORES -> SeccionRepartidores(session, recarga, ancha, onSessionExpired, onCambio = { recarga++ })
                         Seccion.SOLICITUDES -> SeccionSolicitudes(lista, repartidores, ancha,
                             onAsignar = { s, a -> accion("Solicitud asignada a ${a.repartidor}") { asignarSolicitud(session.token, s.id, a) } },
                             onDesasignar = { s -> accion("Se quitó el repartidor") { desasignarSolicitud(session.token, s.id) } },

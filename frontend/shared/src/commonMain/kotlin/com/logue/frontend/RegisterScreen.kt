@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
  * administrador las da de alta el delegado.
  */
 @Composable
-fun RegisterScreen(onBack: () -> Unit) {
+fun RegisterScreen(onBack: () -> Unit, onLoggedIn: ((LoginResponse) -> Unit)? = null) {
     var fullName by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
@@ -66,55 +66,16 @@ fun RegisterScreen(onBack: () -> Unit) {
     PlatformBackHandler(onBack = onBack)
 
     if (registered) {
-        val firstName = fullName.trim().substringBefore(' ')
-        SuccessMessage(
-            title = "¡Cuenta creada!",
-            message = if (cuentaActiva) {
-                "Gracias, $firstName. Se leyó tu recibo de predial y tu cuenta ya está activa: " +
-                    "inicia sesión con el usuario que elegiste y pide tu pipa."
-            } else {
-                "Gracias, $firstName. No pudimos validar tu recibo automáticamente, así que el delegado lo revisará. " +
-                    "Cuando valide tu cuenta podrás iniciar sesión con el usuario que elegiste; " +
-                    "si tienes dudas, el delegado te contactará al ${formatPhone(phone)}."
-            },
-            buttonText = if (cuentaActiva) "Iniciar sesión" else "Volver a iniciar sesión",
-            onClick = onBack
-        ) {
-            Spacer(Modifier.height(16.dp))
-            if (cuentaActiva) Pill("Cuenta activa", AppColors.Green) else Pill("En revisión", AppColors.Yellow)
-            // Servicio de correo: confirmar el correo con el código que acaba de llegar
-            if (email.isNotBlank()) {
-                Spacer(Modifier.height(20.dp))
-                if (emailVerified) {
-                    Pill("Correo verificado", AppColors.Green)
-                } else {
-                    Text(
-                        "Te enviamos un código de 6 dígitos a $email. Escríbelo para recibir avisos de tus pipas por correo.",
-                        color = AppColors.TextMuted,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    AquaGoTextField(
-                        value = emailCode,
-                        onValueChange = { emailCode = it.filter { c -> c.isDigit() }.take(6) },
-                        label = "Código del correo",
-                        keyboardType = KeyboardType.Number
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PrimaryButton(if (loading) "Verificando..." else "Verificar correo", enabled = !loading && emailCode.length == 6) {
-                        scope.launch {
-                            loading = true
-                            when (val r = verificarCorreoDeRegistro(username, emailCode)) {
-                                is ApiResult.Ok -> { emailVerified = true; emailMessage = null }
-                                else -> emailMessage = r.mensajeDeError() ?: "No se pudo verificar"
-                            }
-                            loading = false
-                        }
-                    }
-                    emailMessage?.let { FormError(it) }
-                }
-            }
-        }
+        PantallaVerificacion(
+            nombre = fullName.trim().substringBefore(' '),
+            usuario = username,
+            contrasena = password,
+            correo = email.trim(),
+            telefono = phone,
+            cuentaActiva = cuentaActiva,
+            onBack = onBack,
+            onLoggedIn = onLoggedIn
+        )
         return
     }
 
@@ -234,10 +195,11 @@ fun RegisterScreen(onBack: () -> Unit) {
             )
             if (validation != null || photo == null) {
                 error = validation
-            } else {
+            } else if (!loading) {
+                // Punto 15: se bloquea ANTES de lanzar la petición, así dos toques rápidos no crean dos cuentas
+                loading = true
+                error = null
                 scope.launch {
-                    loading = true
-                    error = null
                     val result = registrarCuenta(
                         DatosRegistro(fullName, phone, street, neighborhood, username, password, email),
                         photo
@@ -255,5 +217,137 @@ fun RegisterScreen(onBack: () -> Unit) {
             }
         }
         FormError(error)
+    }
+}
+
+
+/**
+ * Punto 15: pantalla que aparece en cuanto se crea la cuenta. Dice a qué correo se mandó el código, deja
+ * escribirlo, reenviarlo cuando pasa el tiempo de espera y, si la cuenta ya está activa, entra solo a la app.
+ * Nunca se queda trabada: si no hay red lo dice y deja reintentar.
+ */
+@Composable
+private fun PantallaVerificacion(
+    nombre: String,
+    usuario: String,
+    contrasena: String,
+    correo: String,
+    telefono: String,
+    cuentaActiva: Boolean,
+    onBack: () -> Unit,
+    onLoggedIn: ((LoginResponse) -> Unit)?
+) {
+    var codigo by remember { mutableStateOf("") }
+    var verificado by rememberSaveable { mutableStateOf(correo.isBlank()) }
+    var trabajando by remember { mutableStateOf(false) }
+    var mensaje by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var espera by remember { mutableStateOf(60) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(espera) {
+        if (espera > 0) {
+            kotlinx.coroutines.delay(1_000)
+            espera -= 1
+        }
+    }
+
+    /** Entra a la app con lo que acaba de escribir (solo si la cuenta ya está activa). */
+    fun entrar() {
+        val alEntrar = onLoggedIn ?: run { onBack(); return }
+        trabajando = true
+        scope.launch {
+            when (val r = login(usuario, contrasena)) {
+                is LoginResult.Success -> alEntrar(r.session)
+                LoginResult.NetworkError -> mensaje = MENSAJE_SIN_CONEXION to false
+                else -> { mensaje = "Tu cuenta se creó; inicia sesión con tu usuario" to false; onBack() }
+            }
+            trabajando = false
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(Modifier.height(24.dp))
+        LogoAquaGo(64.dp)
+        Spacer(Modifier.height(16.dp))
+        Text("¡Cuenta creada, $nombre!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        if (cuentaActiva) Pill("Cuenta activa", AppColors.Green) else Pill("En revisión", AppColors.Yellow)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            if (cuentaActiva) "Se leyó tu recibo de predial y tu calle es de Las Camelinas: ya puedes usar AquaGo."
+            else "No pudimos validar tu recibo automáticamente: el delegado lo revisará y te avisará. " +
+                "Si tiene dudas te llamará al ${formatPhone(telefono)}.",
+            color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium
+        )
+        Spacer(Modifier.height(20.dp))
+
+        if (!verificado) {
+            AppCard {
+                FormSectionTitle("Verifica tu correo")
+                Text("Te enviamos un código de 6 dígitos a:", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+                Text(correo, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                AquaGoTextField(
+                    value = codigo,
+                    onValueChange = { codigo = it.filter { c -> c.isDigit() }.take(6); mensaje = null },
+                    label = "Código de 6 dígitos",
+                    keyboardType = KeyboardType.Number
+                )
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton(if (trabajando) "Verificando..." else "Verificar", enabled = !trabajando && codigo.length == 6) {
+                    trabajando = true
+                    scope.launch {
+                        when (val r = verificarCorreoDeRegistro(usuario, codigo)) {
+                            is ApiResult.Ok -> {
+                                verificado = true
+                                mensaje = "¡Correo verificado!" to true
+                                trabajando = false
+                                if (cuentaActiva) entrar()
+                            }
+                            else -> {
+                                mensaje = (r.mensajeDeError() ?: "Código incorrecto o vencido. Pide uno nuevo") to false
+                                trabajando = false
+                            }
+                        }
+                    }
+                }
+                if (trabajando) {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = AppColors.Accent)
+                }
+                Spacer(Modifier.height(6.dp))
+                TextButton(
+                    onClick = {
+                        trabajando = true
+                        scope.launch {
+                            when (val r = reenviarCodigoRegistro(usuario)) {
+                                is ApiResult.Ok -> { mensaje = "Te mandamos otro código a $correo" to true; espera = 60 }
+                                else -> mensaje = (r.mensajeDeError() ?: "No se pudo reenviar") to false
+                            }
+                            trabajando = false
+                        }
+                    },
+                    enabled = espera == 0 && !trabajando,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (espera > 0) "Reenviar código en $espera s" else "Reenviar código", color = if (espera > 0) AppColors.TextMuted else AppColors.Accent)
+                }
+                Text("El código vence en 10 minutos. Revisa también tu carpeta de spam.", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        mensaje?.let { (t, ok) ->
+            Text(t, color = if (ok) AppColors.Green else AppColors.Red, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(10.dp))
+        }
+        if (cuentaActiva) {
+            PrimaryButton(if (trabajando) "Entrando..." else "Entrar a AquaGo", enabled = !trabajando) { entrar() }
+            if (!verificado) Text("Puedes verificar tu correo después, desde Mi perfil.", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+        } else {
+            PrimaryButton("Volver al inicio de sesión", onClick = onBack)
+        }
     }
 }

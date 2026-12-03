@@ -57,6 +57,17 @@ object Calles {
     }
 }
 
+/** Una calle con su trazo (para dibujar el mapa en el teléfono, también sin datos). */
+@Serializable
+data class CalleMapa(val nombre: String, val oficial: Boolean, val trazos: List<List<List<Double>>>)
+
+fun Route.callesMapaRoutes() {
+    get("/calles/mapa") {
+        call.response.headers.append(HttpHeaders.CacheControl, "max-age=3600")
+        call.respond(Calles.semilla.map { CalleMapa(it.nombre, it.oficial, it.trazos) })
+    }
+}
+
 fun Route.callesRoutes() {
     // GET /calles -> [{id, nombre}] — la lista para elegir calle. Pública: se usa también en el registro.
     get("/calles") {

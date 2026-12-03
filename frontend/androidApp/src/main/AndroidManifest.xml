@@ -10,6 +10,11 @@
 
     <!-- Cámara dentro de la app (CameraX). El permiso se pide al abrir la cámara -->
     <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Punto 17: ubicación GPS de la casa (ciudadano) y del repartidor. Se pide solo al usarla -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <!-- allowBackup en false: la app guarda la sesión (token) para funcionar sin conexión y no debe copiarse a respaldos -->

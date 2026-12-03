@@ -94,7 +94,15 @@ fun App() {
                                 initialMessage = loginMessage,
                                 onVolver = { authScreen = AuthScreen.PORTADA }
                             )
-                            AuthScreen.REGISTER -> RegisterScreen(onBack = backToLogin)
+                            AuthScreen.REGISTER -> RegisterScreen(
+                                onBack = backToLogin,
+                                // Punto 15: si la cuenta quedó activa, entra directo a la app
+                                onLoggedIn = {
+                                    loginMessage = null
+                                    Offline.guardarSesion(it)
+                                    session = it
+                                }
+                            )
                             AuthScreen.RECOVER_PASSWORD -> RecoverPasswordScreen(onBack = backToLogin)
                         }
                     } else {

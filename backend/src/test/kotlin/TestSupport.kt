@@ -62,7 +62,9 @@ fun ApplicationTestBuilder.setupAquaGo(
     integraciones: Integraciones = Integraciones(correos = RecordingCorreos()),
     gestionDir: java.io.File = Files.createTempDirectory("gestion-test").toFile(),
     /** OCR de mentiras: por omisión "no se pudo leer" (las pruebas no dependen de tener Tesseract). */
-    lector: LectorRecibos = LectorRecibos { _, _ -> null }
+    lector: LectorRecibos = LectorRecibos { _, _ -> null },
+    /** Punto 14: apagada por omisión para que las pruebas anteriores sigan viendo la solicitud sin asignar. */
+    asignacionAutomatica: Boolean = false
 ): PagoStore {
     val store = PagoStore(Files.createTempDirectory("pagos-test").toFile())
     application {
@@ -80,7 +82,8 @@ fun ApplicationTestBuilder.setupAquaGo(
             syncLog = syncLog,
             integraciones = integraciones,
             gestionDir = gestionDir,
-            lector = lector
+            lector = lector,
+            asignacionAutomatica = asignacionAutomatica
         )
     }
     return store

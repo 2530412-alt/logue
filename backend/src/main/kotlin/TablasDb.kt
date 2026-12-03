@@ -181,6 +181,9 @@ object TablasDb {
         st.execute("ALTER TABLE calles ADD COLUMN IF NOT EXISTS orden INT NOT NULL DEFAULT 1000")
         // Fase 5: año que cubre cada pago predial (el estado ya existía)
         st.execute("ALTER TABLE pagos ADD COLUMN IF NOT EXISTS anio_pagado INT")
+        // Punto 17: ubicación GPS de la casa del ciudadano
+        st.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION")
+        st.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_usuario ON solicitudes (usuario_clave)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_dia ON solicitudes (dia)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_calle ON solicitudes (calle_id)")
@@ -312,7 +315,7 @@ object TablasDb {
     fun usuarios(): List<User> = conReintento { c ->
         c.createStatement().use { st ->
             st.executeQuery(
-                "SELECT username, password_hash, rol, nombre, telefono, calle, colonia, estado, correo, correo_verificado " +
+                "SELECT username, password_hash, rol, nombre, telefono, calle, colonia, estado, correo, correo_verificado, lat, lon " +
                     "FROM usuarios WHERE eliminado_en IS NULL ORDER BY creado_en, username"
             ).use { rs ->
                 buildList {
@@ -327,7 +330,9 @@ object TablasDb {
                             colonia = rs.getString(7),
                             estado = rs.getString(8),
                             correo = rs.getString(9),
-                            correoVerificado = rs.getBoolean(10)
+                            correoVerificado = rs.getBoolean(10),
+                            lat = rs.getDouble(11).let { if (rs.wasNull()) null else it },
+                            lon = rs.getDouble(12).let { if (rs.wasNull()) null else it }
                         )
                     )
                 }
@@ -394,13 +399,13 @@ object TablasDb {
         val calleId = idDeCalle(c, nombreDeCalle(u.calle), u.colonia)
         c.prepareStatement(
             """
-            INSERT INTO usuarios (clave, username, password_hash, rol, nombre, telefono, calle, colonia, calle_id, estado, correo, correo_verificado)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO usuarios (clave, username, password_hash, rol, nombre, telefono, calle, colonia, calle_id, estado, correo, correo_verificado, lat, lon)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (clave) DO UPDATE SET
                 username = EXCLUDED.username, password_hash = EXCLUDED.password_hash, rol = EXCLUDED.rol,
                 nombre = EXCLUDED.nombre, telefono = EXCLUDED.telefono, calle = EXCLUDED.calle, colonia = EXCLUDED.colonia,
                 calle_id = EXCLUDED.calle_id, estado = EXCLUDED.estado, correo = EXCLUDED.correo,
-                correo_verificado = EXCLUDED.correo_verificado, actualizado_en = now(),
+                correo_verificado = EXCLUDED.correo_verificado, lat = EXCLUDED.lat, lon = EXCLUDED.lon, actualizado_en = now(),
                 eliminado_en = NULL, eliminado_por = NULL
             """.trimIndent()
         ).use { ps ->
@@ -416,6 +421,8 @@ object TablasDb {
             ps.setString(10, u.estado)
             ps.setString(11, u.correo)
             ps.setBoolean(12, u.correoVerificado)
+            if (u.lat != null) ps.setDouble(13, u.lat) else ps.setNull(13, Types.DOUBLE)
+            if (u.lon != null) ps.setDouble(14, u.lon) else ps.setNull(14, Types.DOUBLE)
             ps.executeUpdate()
         }
     }

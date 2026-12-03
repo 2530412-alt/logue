@@ -21,6 +21,8 @@ object EstadoSolicitud {
     const val CANCELADA = "CANCELADA"
     /** El repartidor llegó pero no pudo entregar (nadie en casa, acceso cerrado...). Integración con AquaGo móvil. */
     const val NO_ENTREGADA = "NO_ENTREGADA"
+    /** Punto 14: el repartidor ya está en el domicilio llenando el tinaco. */
+    const val EN_ATENCION = "EN_ATENCION"
 }
 
 /**
@@ -52,7 +54,12 @@ data class Solicitud(
     val orden: Int? = null,
     /** Cuándo se creó y cuándo cambió por última vez (ISO-8601). Sirve para resolver conflictos de la sincronización. */
     val creadaEn: String? = null,
-    val actualizadoEn: String? = null
+    val actualizadoEn: String? = null,
+    // --- Puntos 14 y 17: solo en las respuestas al repartidor (no se guardan con la solicitud) ---
+    val nombreCiudadano: String? = null,
+    val telefonoCiudadano: String? = null,
+    val lat: Double? = null,
+    val lon: Double? = null
 )
 
 /**
@@ -136,7 +143,12 @@ fun defaultSolicitudStore(): SolicitudStore {
 /** Zona horaria de la colonia (variable de entorno APP_TZ, por omisión America/Mexico_City). */
 fun appZone(): ZoneId = ZoneId.of(System.getenv("APP_TZ") ?: "America/Mexico_City")
 
-fun Route.solicitudesRoutes(solicitudes: SolicitudStore, clock: Clock = Clock.systemUTC()) {
+fun Route.solicitudesRoutes(
+    solicitudes: SolicitudStore,
+    clock: Clock = Clock.systemUTC(),
+    /** Punto 14/17: agrega nombre, teléfono y ubicación del ciudadano a la ruta del repartidor. */
+    enriquecer: (List<Solicitud>) -> List<Solicitud> = { it }
+) {
 
     // GET /solicitudes -> el ciudadano recibe solo las suyas; el delegado, todas. Más recientes primero.
     //   -> 200 + [Solicitud] | 401 sin sesión | 403 operador
@@ -159,6 +171,16 @@ fun Route.solicitudesRoutes(solicitudes: SolicitudStore, clock: Clock = Clock.sy
                 return@get
             }
         }
-        call.respond(solicitudes.route(call.session.username, dia))
+        // ?proximas=true: la de hoy y las de los próximos días (para tenerlas en el teléfono sin datos)
+        val proximas = call.request.queryParameters["proximas"] == "true" && pedido == null
+        val lista = if (proximas) {
+            solicitudes.all()
+                .filter { it.repartidor.equals(call.session.username, ignoreCase = true) && it.dia >= dia && it.estado != EstadoSolicitud.CANCELADA }
+                .filter { it.dia == dia || it.estado !in setOf(EstadoSolicitud.ENTREGADA, EstadoSolicitud.NO_ENTREGADA) }
+                .sortedWith(compareBy<Solicitud>({ it.dia }, { it.orden ?: Int.MAX_VALUE }, { it.hora }))
+        } else {
+            solicitudes.route(call.session.username, dia)
+        }
+        call.respond(enriquecer(lista))
     }
 }

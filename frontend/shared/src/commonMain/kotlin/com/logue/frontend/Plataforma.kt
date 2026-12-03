@@ -73,6 +73,12 @@ object Plataforma {
     var descargarTexto: ((nombre: String, contenido: String) -> Unit)? = null
 
     /**
+     * Punto 17 (solo teléfono): ubicación GPS actual. Pide el permiso si hace falta y llama a [alTener]
+     * con (latitud, longitud), o con `null` si no se pudo. El GPS funciona también sin datos móviles.
+     */
+    var obtenerUbicacion: ((alTener: (Pair<Double, Double>?) -> Unit) -> Unit)? = null
+
+    /**
      * Solo página web: mapa real (OpenStreetMap / satélite) encima del lienzo, en el hueco de un ZonaWeb.
      * [datos] es el JSON de las calles con su semáforo; [alElegir] recibe la calle que se tocó.
      */

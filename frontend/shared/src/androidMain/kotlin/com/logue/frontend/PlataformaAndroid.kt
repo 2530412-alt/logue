@@ -117,7 +117,64 @@ object PlataformaAndroid {
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(TRABAJO_PERIODICO, ExistingPeriodicWorkPolicy.KEEP, trabajo)
     }
 
+    /**
+     * Punto 17: ubicación GPS (funciona sin datos móviles). Intenta una lectura nueva y, si tarda más de
+     * 20 s, usa la última conocida. Quien llama ya revisó el permiso.
+     */
+    @android.annotation.SuppressLint("MissingPermission")
+    fun leerUbicacion(context: Context, alTener: (Pair<Double, Double>?) -> Unit) {
+        val lm = context.getSystemService(android.location.LocationManager::class.java)
+        if (lm == null) { alTener(null); return }
+        val gps = android.location.LocationManager.GPS_PROVIDER
+        val red = android.location.LocationManager.NETWORK_PROVIDER
+        val ultima = listOf(gps, red).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }.maxByOrNull { it.time }
+        val proveedor = when {
+            runCatching { lm.isProviderEnabled(gps) }.getOrDefault(false) -> gps
+            runCatching { lm.isProviderEnabled(red) }.getOrDefault(false) -> red
+            else -> null
+        }
+        if (proveedor == null) {
+            alTener(ultima?.let { it.latitude to it.longitude })
+            return
+        }
+        var entregado = false
+        val hilo = android.os.Handler(android.os.Looper.getMainLooper())
+        val respaldo = Runnable {
+            if (!entregado) { entregado = true; alTener(ultima?.let { it.latitude to it.longitude }) }
+        }
+        hilo.postDelayed(respaldo, 20_000)
+        fun entregar(loc: android.location.Location?) {
+            if (entregado) return
+            entregado = true
+            hilo.removeCallbacks(respaldo)
+            val l = loc ?: ultima
+            alTener(l?.let { it.latitude to it.longitude })
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                lm.getCurrentLocation(proveedor, null as android.os.CancellationSignal?, context.mainExecutor) { loc -> entregar(loc) }
+            } else {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(proveedor, object : android.location.LocationListener {
+                    override fun onLocationChanged(location: android.location.Location) = entregar(location)
+                }, android.os.Looper.getMainLooper())
+            }
+        } catch (e: Exception) {
+            entregar(null)
+        }
+    }
+
     private fun abrirMapa(context: Context, direccion: String) {
+        // Punto 17: con coordenadas ("20.0555,-98.4210") se abre la RUTA desde donde está el repartidor
+        val coordenadas = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$""").find(direccion)
+        if (coordenadas != null) {
+            val destino = "${coordenadas.groupValues[1]},${coordenadas.groupValues[2]}"
+            val navegar = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=$destino")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val ruta = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$destino"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(navegar) }.onFailure { runCatching { context.startActivity(ruta) } }
+            return
+        }
         val geo = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(direccion))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val web = Intent(
             Intent.ACTION_VIEW,
