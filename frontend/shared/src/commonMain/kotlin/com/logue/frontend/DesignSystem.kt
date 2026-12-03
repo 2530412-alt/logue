@@ -246,6 +246,7 @@ fun AppHeader(
                 )
                 Text(rol, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            BotonTema(Color.White)
             if (onAvisos != null) {
                 Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onAvisos), contentAlignment = Alignment.Center) {
                     Campana(Color.White)
@@ -269,7 +270,7 @@ fun AppHeader(
                         .clickable { menuAbierto = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(iniciales(nombre), color = AppColors.AccentDark, fontWeight = FontWeight.Bold)
+                    Text(iniciales(nombre), color = AppColors.OnSoft, fontWeight = FontWeight.Bold)
                 }
                 DropdownMenu(
                     expanded = menuAbierto,
@@ -288,6 +289,37 @@ fun AppHeader(
             }
         }
         contenido()
+    }
+}
+
+/** Botón de modo oscuro / claro: luna cuando está claro, sol cuando está oscuro. */
+@Composable
+fun BotonTema(color: Color, modifier: Modifier = Modifier) {
+    val oscuro = Tema.oscuro
+    Box(
+        modifier.size(40.dp).clip(CircleShape).clickable { Tema.alternar() },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(20.dp)) {
+            val w = size.width
+            val centro = Offset(w / 2f, size.height / 2f)
+            if (oscuro) {
+                // Sol
+                drawCircle(color, w * 0.2f, centro)
+                for (i in 0 until 8) {
+                    val ang = i * kotlin.math.PI / 4
+                    val dx = kotlin.math.cos(ang).toFloat()
+                    val dy = kotlin.math.sin(ang).toFloat()
+                    drawLine(color, centro + Offset(dx, dy) * (w * 0.32f), centro + Offset(dx, dy) * (w * 0.46f), w * 0.08f, StrokeCap.Round)
+                }
+            } else {
+                // Luna: un círculo al que se le "muerde" otro
+                val luna = Path().apply { addOval(androidx.compose.ui.geometry.Rect(centro, w * 0.4f)) }
+                val mordida = Path().apply { addOval(androidx.compose.ui.geometry.Rect(centro + Offset(w * 0.2f, -w * 0.16f), w * 0.34f)) }
+                val forma = Path().apply { op(luna, mordida, androidx.compose.ui.graphics.PathOperation.Difference) }
+                drawPath(forma, color)
+            }
+        }
     }
 }
 

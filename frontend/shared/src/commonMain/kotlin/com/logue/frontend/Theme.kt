@@ -1,40 +1,76 @@
 package com.logue.frontend
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+
+/**
+ * MODO CLARO / MODO OSCURO.
+ *
+ * Por omisión sigue al teléfono o a la computadora (si el sistema está en oscuro, la app también).
+ * El botón de luna/sol lo cambia y la elección se guarda en el dispositivo.
+ */
+object Tema {
+    private const val CLAVE = "tema"
+
+    /** AUTO (como el sistema), CLARO u OSCURO. */
+    private var modo by mutableStateOf(runCatching { Plataforma.almacen.leer(CLAVE) }.getOrNull() ?: "AUTO")
+
+    /** Lo pone AquaGoTheme con lo que diga el sistema. */
+    var sistemaOscuro by mutableStateOf(false)
+
+    val oscuro: Boolean
+        get() = when (modo) {
+            "OSCURO" -> true
+            "CLARO" -> false
+            else -> sistemaOscuro
+        }
+
+    fun alternar() {
+        modo = if (oscuro) "CLARO" else "OSCURO"
+        runCatching { Plataforma.almacen.guardar(CLAVE, modo) }
+    }
+}
+
+private fun c(claro: Long, oscuro: Long): Color = Color(if (Tema.oscuro) oscuro else claro)
 
 /**
  * Paleta única de AquaGo, igual a la del diseño de la propuesta web (azul AquaGo #0B5CAD,
  * azul profundo #083F7A, cielo #3FA9E6). Todos los colores de la app salen de aquí.
  *
- * - Azul profundo ([Accent]) para acciones principales; azul noche ([AzulNoche]) para la barra lateral.
- * - Cielo ([AccentLight]) para el elemento activo del menú y detalles; espuma ([AccentSoft]) para fondos de acento.
- * - Fondo gris azulado muy claro ([Background]) y tarjetas blancas ([Surface]).
- * - Estados con texto oscuro sobre fondo suave: verde = entregada, rojo = cancelada / no entregada,
- *   ámbar = pendiente, cielo = en camino (contraste AA para leerse bien al sol).
+ * Cada color tiene su versión clara y oscura. El modo claro ya no usa blanco puro de fondo
+ * (cansaba la vista): el fondo es gris azulado suave y las tarjetas son blanco hueso.
+ * Los estados conservan su significado: verde = entregada, rojo = cancelada / no entregada,
+ * ámbar = pendiente, cielo = en camino.
  *
- * Los nombres son los mismos de antes, así todas las pantallas toman el diseño nuevo sin cambiar su lógica.
+ * Los nombres son los mismos de antes, así todas las pantallas toman el tema sin cambiar su lógica.
  */
 object AppColors {
-    val Background = Color(0xFFF3F7FB)
-    val Surface = Color(0xFFFFFFFF)
-    val SurfaceAlt = Color(0xFFEDF2F7)
-    val Border = Color(0xFFDCE5EE)
-    val BorderStrong = Color(0xFFB8C9DA)
-    val Accent = Color(0xFF0B5CAD)
-    val AccentDark = Color(0xFF083F7A)
-    val AzulNoche = Color(0xFF062F5C)
-    val AccentLight = Color(0xFF3FA9E6)
-    val AccentSoft = Color(0xFFE3F1FC)
-    val OnAccent = Color(0xFFFFFFFF)
-    val TextPrimary = Color(0xFF13263D)
-    val TextMuted = Color(0xFF475A70)
-    val Green = Color(0xFF14744A)
-    val Blue = Color(0xFF075E8F)
-    val Yellow = Color(0xFF8A5300)
-    val Red = Color(0xFFB3261E)
+    val Background: Color get() = c(0xFFE6ECF2, 0xFF0E1620)
+    val Surface: Color get() = c(0xFFF6F8FA, 0xFF16212C)
+    val SurfaceAlt: Color get() = c(0xFFE2E9F0, 0xFF1D2A37)
+    val Border: Color get() = c(0xFFD2DCE6, 0xFF2A3A4A)
+    val BorderStrong: Color get() = c(0xFFAFC1D3, 0xFF3C5064)
+    val Accent: Color get() = c(0xFF0B5CAD, 0xFF2E7FD0)
+    val AccentDark: Color get() = c(0xFF083F7A, 0xFF0D2B4B)
+    val AzulNoche: Color get() = c(0xFF062F5C, 0xFF09203A)
+    val AccentLight: Color get() = c(0xFF3FA9E6, 0xFF5AB6EC)
+    val AccentSoft: Color get() = c(0xFFDCEBF8, 0xFF1A3450)
+    /** Texto sobre [AccentSoft] (iniciales del avatar). */
+    val OnSoft: Color get() = c(0xFF083F7A, 0xFF9FD3FF)
+    /** El nombre «AquaGo» sobre fondo claro u oscuro. */
+    val Marca: Color get() = c(0xFF083F7A, 0xFFE2E9F1)
+    val OnAccent: Color get() = Color(0xFFFFFFFF)
+    val TextPrimary: Color get() = c(0xFF13263D, 0xFFE2E9F1)
+    val TextMuted: Color get() = c(0xFF475A70, 0xFF9CADBF)
+    val Green: Color get() = c(0xFF14744A, 0xFF5BC98E)
+    val Blue: Color get() = c(0xFF075E8F, 0xFF6CB9E8)
+    val Yellow: Color get() = c(0xFF8A5300, 0xFFE3AB4F)
+    val Red: Color get() = c(0xFFB3261E, 0xFFF27C72)
 
     /** Fondos suaves de las tarjetas de aviso (como las de "cuentas por revisar" de la propuesta). */
-    val AmbarFondo = Color(0xFFFFF1D6)
-    val VerdeFondo = Color(0xFFE1F4EA)
-    val RojoFondo = Color(0xFFFDE7E5)
+    val AmbarFondo: Color get() = c(0xFFF8EBD0, 0xFF3A2D12)
+    val VerdeFondo: Color get() = c(0xFFDCEFE4, 0xFF14302A)
+    val RojoFondo: Color get() = c(0xFFF7E1DF, 0xFF3B1E1C)
 }

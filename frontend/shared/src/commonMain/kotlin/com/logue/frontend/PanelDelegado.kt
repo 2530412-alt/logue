@@ -189,10 +189,11 @@ private fun MenuLateral(
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp)) {
                 LogoAquaGo(42.dp)
                 Spacer(Modifier.width(12.dp))
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("AquaGo", color = Color.White, fontWeight = FontWeight.ExtraBold, style = MaterialTheme.typography.titleLarge)
                     Text("Pipas para Las Camelinas", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelMedium)
                 }
+                BotonTema(Color.White)
             }
             Spacer(Modifier.height(20.dp))
             // Las secciones se desplazan si la ventana es baja: así la tarjeta de abajo (Mi cuenta / Salir)
@@ -212,7 +213,7 @@ private fun MenuLateral(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).clip(CircleShape).background(AppColors.AccentSoft), contentAlignment = Alignment.Center) {
-                        Text(iniciales(usuario), color = AppColors.AccentDark, fontWeight = FontWeight.Bold)
+                        Text(iniciales(usuario), color = AppColors.OnSoft, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {

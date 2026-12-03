@@ -295,6 +295,9 @@ class Gestion(
 
     /** Cómo se manda por correo un aviso del delegado (lo conecta Routing.kt con el servicio de correo). */
     var correoDelegado: ((titulo: String, texto: String) -> Unit)? = null
+
+    /** Correo «tu cuenta fue aprobada» (lo conecta Routing.kt con el servicio de correo). */
+    var correoCuentaActivada: ((User) -> Unit)? = null
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     val bitacora = ColeccionJson(File(dir, "bitacora.json"), RegistroBitacora.serializer(), maximo = 5_000)
@@ -744,6 +747,7 @@ class Gestion(
             pago.copy(estado = EstadoPago.EN_REVISION, motivo = analisis.motivo, textoLeido = texto?.take(2_000) ?: "")
         }
         pagos.actualizar(nuevo)
+        if (nuevo.estado == EstadoPago.APROBADO) activarSiCorresponde(pago.username, nuevo)
         if (nuevo.estado == EstadoPago.APROBADO) {
             val adeudo = aniosDeAdeudo(ultimoAnioPagado(pago.username), hoy().year) ?: 0
             registrar("sistema", "VALIDAR_PAGO", "PAGO", pago.id, "Predial ${nuevo.anioPagado} de ${pago.username}: ${analisis.motivo}", EstadoPago.EN_REVISION, EstadoPago.APROBADO)
@@ -758,6 +762,31 @@ class Gestion(
             avisar(PARA_DELEGADO, "Comprobante por revisar", "El recibo de ${pago.username} no se pudo validar solo (${analisis.motivo}).", "PAGO")
         }
         return nuevo
+    }
+
+    /**
+     * Cuenta nueva (EN_REVISION) cuyo recibo de predial se validó: se activa sola si su calle es una de la
+     * lista oficial de Las Camelinas (la eligió de la lista al registrarse). Si escribió «otra calle», la
+     * revisa el delegado: así no entran personas de otras colonias.
+     */
+    private fun activarSiCorresponde(username: String, pago: PagoPredial) {
+        val u = users.find(username) ?: return
+        if (u.role != Roles.CIUDADANO || u.estado != EstadoCuenta.EN_REVISION) return
+        val calle = nombreDeCalle(u.calle)?.let { claveCalle(it) }
+        val oficiales = Calles.catalogo().map { claveCalle(it.nombre) }.toSet()
+        if (calle == null || calle !in oficiales) {
+            avisar(PARA_DELEGADO, "Cuenta por revisar", "${u.nombre.ifBlank { u.username }} pagó su predial ${pago.anioPagado}, pero su calle («${u.calle}») no está en la lista de Las Camelinas.", "CUENTA")
+            return
+        }
+        val activa = u.copy(estado = EstadoCuenta.ACTIVA)
+        users.update(activa)
+        registrar("sistema", "ACTIVAR_CUENTA", "USUARIO", u.username, "Recibo de predial ${pago.anioPagado} validado y calle de la lista: ${u.calle}", EstadoCuenta.EN_REVISION, EstadoCuenta.ACTIVA)
+        avisar(u.username, "Tu cuenta está activa", "Se validó tu recibo de predial. Ya puedes iniciar sesión y pedir pipas.", "CUENTA")
+        try {
+            correoCuentaActivada?.invoke(activa)
+        } catch (e: Exception) {
+            log.warn("No se pudo mandar el correo de cuenta activa: ${e.message}")
+        }
     }
 
     /** El delegado aprueba (con el año que cubre) o rechaza un comprobante. */
@@ -783,6 +812,7 @@ class Gestion(
         pagos.actualizar(nuevo)
         registrar(por, if (estado == EstadoPago.APROBADO) "APROBAR_PAGO" else "RECHAZAR_PAGO", "PAGO", id, "Comprobante de ${pago.username}: ${nuevo.motivo}", pago.estado, estado)
         if (estado == EstadoPago.APROBADO) {
+            activarSiCorresponde(pago.username, nuevo)
             avisar(pago.username, "Tu pago predial $anio fue aprobado", "El delegado revisó tu comprobante.", "PAGO")
         } else {
             avisar(pago.username, "Tu comprobante fue rechazado", "${nuevo.motivo}. Sube una foto clara de tu recibo de predial.", "PAGO")

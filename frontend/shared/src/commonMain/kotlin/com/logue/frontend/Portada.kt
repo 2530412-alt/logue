@@ -162,9 +162,11 @@ fun PortadaScreen(onRegistrarme: () -> Unit, onEntrar: () -> Unit) {
                 LogoAquaGo(if (ancha) 44.dp else 38.dp)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("AquaGo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = AppColors.AccentDark)
+                    Text("AquaGo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = AppColors.Marca)
                     Text("Pipas para Las Camelinas", style = MaterialTheme.typography.bodySmall, color = AppColors.TextMuted)
                 }
+                BotonTema(AppColors.TextMuted)
+                Spacer(Modifier.width(6.dp))
                 Button(
                     onClick = onEntrar,
                     shape = RoundedCornerShape(12.dp),

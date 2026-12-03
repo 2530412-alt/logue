@@ -341,11 +341,12 @@ private fun BarraMarca(onVolver: (() -> Unit)? = null) {
         LogoAquaGo(44.dp)
         Spacer(Modifier.width(12.dp))
         Column {
-            Text("AquaGo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = AppColors.AccentDark)
+            Text("AquaGo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = AppColors.Marca)
             Text("Pipas para Las Camelinas", style = MaterialTheme.typography.bodySmall, color = AppColors.TextMuted)
         }
+        Spacer(Modifier.weight(1f))
+        BotonTema(AppColors.TextMuted)
         if (onVolver != null) {
-            Spacer(Modifier.weight(1f))
             TextButton(onClick = onVolver) { Text("Inicio", color = AppColors.Accent, fontWeight = FontWeight.SemiBold) }
         }
     }

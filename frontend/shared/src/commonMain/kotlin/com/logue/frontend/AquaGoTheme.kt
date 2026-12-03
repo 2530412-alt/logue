@@ -4,8 +4,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -72,15 +75,19 @@ private fun tipografiaAquaGo(): Typography {
     )
 }
 
-/** Tema Material 3 de la app (claro), construido con la paleta de [AppColors] y la letra Archivo. */
+/** Tema Material 3 de la app (claro u oscuro), construido con la paleta de [AppColors] y la letra Archivo. */
 @Composable
 fun AquaGoTheme(content: @Composable () -> Unit) {
+    // Modo oscuro: por omisión el del sistema (Tema.kt guarda si la persona eligió otro)
+    val sistemaOscuro = isSystemInDarkTheme()
+    SideEffect { Tema.sistemaOscuro = sistemaOscuro }
+    val base = if (Tema.oscuro) darkColorScheme() else lightColorScheme()
     MaterialTheme(
-        colorScheme = lightColorScheme(
+        colorScheme = base.copy(
             primary = AppColors.Accent,
             onPrimary = AppColors.OnAccent,
             primaryContainer = AppColors.AccentSoft,
-            onPrimaryContainer = AppColors.AccentDark,
+            onPrimaryContainer = if (Tema.oscuro) AppColors.AccentLight else AppColors.AccentDark,
             secondary = AppColors.AccentLight,
             onSecondary = AppColors.AzulNoche,
             background = AppColors.Background,
@@ -94,7 +101,9 @@ fun AquaGoTheme(content: @Composable () -> Unit) {
             surfaceContainerHighest = AppColors.SurfaceAlt,
             outline = AppColors.BorderStrong,
             outlineVariant = AppColors.Border,
-            error = AppColors.Red
+            error = AppColors.Red,
+            surfaceContainerLow = AppColors.Surface,
+            surfaceContainerLowest = AppColors.Surface
         ),
         typography = tipografiaAquaGo(),
         shapes = Shapes(

@@ -102,4 +102,23 @@ class PredialTest {
         assertEquals(true, adeudos.first { it.username == "ciudadano" }.alCorriente)
         assertNull(adeudos.first { it.username == "vecino" }.aniosAdeudo, "nunca ha pagado")
     }
+
+    @Test
+    fun `la cuenta se activa sola con recibo valido y calle de la lista`() = testApplication {
+        setupAquaGo(lector = LectorRecibos { _, _ -> "PERIODO PAGADO 01/01/2026 AL 31/12/2026" })
+        val res = registrar(calle = "Cerrada de Gardenias 3", usuario = "lucia", telefono = "7710001111")
+        assertEquals(HttpStatusCode.Created, res.status)
+        assertEquals(EstadoCuenta.ACTIVA, json.decodeFromString<RegistroResponse>(res.bodyAsText()).estado)
+        assertEquals(HttpStatusCode.OK, login("lucia", "secreto1").status, "ya puede entrar sin el delegado")
+    }
+
+    @Test
+    fun `con una calle que no esta en la lista la cuenta espera al delegado`() = testApplication {
+        setupAquaGo(lector = LectorRecibos { _, _ -> "PERIODO PAGADO 01/01/2026 AL 31/12/2026" })
+        val res = registrar(calle = "Insurgentes 40", usuario = "pedro", telefono = "7710002222")
+        assertEquals(EstadoCuenta.EN_REVISION, json.decodeFromString<RegistroResponse>(res.bodyAsText()).estado)
+        assertEquals(HttpStatusCode.Forbidden, login("pedro", "secreto1").status)
+        val avisos = json.decodeFromString<List<Notificacion>>(client.get("/notificaciones") { bearerAuth(tokenOf("admin")) }.bodyAsText())
+        assertTrue(avisos.any { it.titulo == "Cuenta por revisar" })
+    }
 }

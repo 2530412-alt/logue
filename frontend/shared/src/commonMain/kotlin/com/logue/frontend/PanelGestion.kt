@@ -260,7 +260,7 @@ private fun MapaDibujado(
         return (p - cerca).getDistance()
     }
 
-    Box(modifier.clip(RoundedCornerShape(16.dp)).background(Color(0xFFEAF2F8)).border(1.dp, AppColors.Border, RoundedCornerShape(16.dp))) {
+    Box(modifier.clip(RoundedCornerShape(16.dp)).background(AppColors.SurfaceAlt).border(1.dp, AppColors.Border, RoundedCornerShape(16.dp))) {
         Canvas(
             Modifier.fillMaxSize().pointerInput(conTrazo) {
                 detectTapGestures { toque ->

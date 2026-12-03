@@ -46,6 +46,8 @@ fun RegisterScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     var registered by rememberSaveable { mutableStateOf(false) }
+    // El servidor lee el recibo: si se valida y la calle es de la lista, la cuenta queda activa al momento
+    var cuentaActiva by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // La cámara ocupa toda la pantalla. Si el usuario cancela se conserva la foto anterior, si había.
@@ -66,14 +68,19 @@ fun RegisterScreen(onBack: () -> Unit) {
         val firstName = fullName.trim().substringBefore(' ')
         SuccessMessage(
             title = "¡Cuenta creada!",
-            message = "Gracias, $firstName. El delegado revisará tu comprobante de pago predial. " +
-                "Cuando valide tu cuenta podrás iniciar sesión con el usuario que elegiste; " +
-                "si tienes dudas, el delegado te contactará al ${formatPhone(phone)}.",
-            buttonText = "Volver a iniciar sesión",
+            message = if (cuentaActiva) {
+                "Gracias, $firstName. Se leyó tu recibo de predial y tu cuenta ya está activa: " +
+                    "inicia sesión con el usuario que elegiste y pide tu pipa."
+            } else {
+                "Gracias, $firstName. No pudimos validar tu recibo automáticamente, así que el delegado lo revisará. " +
+                    "Cuando valide tu cuenta podrás iniciar sesión con el usuario que elegiste; " +
+                    "si tienes dudas, el delegado te contactará al ${formatPhone(phone)}."
+            },
+            buttonText = if (cuentaActiva) "Iniciar sesión" else "Volver a iniciar sesión",
             onClick = onBack
         ) {
             Spacer(Modifier.height(16.dp))
-            Pill("En revisión", AppColors.Yellow)
+            if (cuentaActiva) Pill("Cuenta activa", AppColors.Green) else Pill("En revisión", AppColors.Yellow)
             // Servicio de correo: confirmar el correo con el código que acaba de llegar
             if (email.isNotBlank()) {
                 Spacer(Modifier.height(20.dp))
@@ -241,7 +248,10 @@ fun RegisterScreen(onBack: () -> Unit) {
                     )
                     loading = false
                     when (result) {
-                        is ApiResult.Ok -> registered = true
+                        is ApiResult.Ok -> {
+                            cuentaActiva = result.valor.estado == EstadoCuenta.ACTIVA
+                            registered = true
+                        }
                         // 409 si el usuario o el teléfono ya existen, 400 si el servidor rechaza un dato
                         else -> error = result.mensajeDeError() ?: "No se pudo crear la cuenta"
                     }

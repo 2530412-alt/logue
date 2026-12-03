@@ -239,9 +239,13 @@ fun Route.cuentasPublicas(
             call.copiarARemoto(pagos, remote, pago.id)
             // Fase 5: se intenta validar el recibo solo (OCR); si no, queda para el delegado
             gestion?.let { g -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.revisarRecibo(pago, foto) } }
-            gestion?.registrar(usuario, "REGISTRO", "USUARIO", usuario, "$nombre · $calle", despues = EstadoCuenta.EN_REVISION)
-            gestion?.avisar(PARA_DELEGADO, "Nueva cuenta por revisar", "$nombre ($usuario) se registró en $calle y espera que revises su comprobante.", "CUENTA")
-            call.respond(HttpStatusCode.Created, RegistroResponse(usuario, EstadoCuenta.EN_REVISION, pago.id))
+            // Si el recibo se validó y su calle es de la lista, la cuenta ya quedó ACTIVA
+            val estadoFinal = users.find(usuario)?.estado ?: EstadoCuenta.EN_REVISION
+            gestion?.registrar(usuario, "REGISTRO", "USUARIO", usuario, "$nombre · $calle", despues = estadoFinal)
+            if (estadoFinal == EstadoCuenta.EN_REVISION) {
+                gestion?.avisar(PARA_DELEGADO, "Nueva cuenta por revisar", "$nombre ($usuario) se registró en $calle y espera que revises su comprobante.", "CUENTA")
+            }
+            call.respond(HttpStatusCode.Created, RegistroResponse(usuario, estadoFinal, pago.id))
         }
 
         // POST /recuperacion/solicitar {cuenta} -> 202 siempre (no revela si la cuenta existe) | 400 dato inválido
