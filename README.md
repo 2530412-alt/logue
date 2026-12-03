@@ -393,3 +393,27 @@ Prueba manual del 09/11/2026 en Android: registro, perfil e historial de pagos f
 ## Repositorio
 
 https://github.com/2530412-alt/logue
+
+## Cumplimiento del SRS: planeación de pipas, folio, accesibilidad y notificaciones push
+
+Cambios hechos a partir del documento de pruebas (casos CP-012, CP-030 a CP-034, CP-037, CP-045, CP-058 y CP-065).
+
+| Requisito | Qué hace | Dónde |
+|---|---|---|
+| RF-017 Cálculo de litros | El ciudadano escribe cuántas personas viven en su casa al pedir la pipa; el sistema calcula los litros que necesita la familia a la semana (personas × litros por persona). El delegado tiene la misma calculadora en «Planeación de pipas» | `Planeacion.kt`, `GET /calculo-litros`, Pedir pipa |
+| RF-018 / RF-021 Folio de la cita | Cada solicitud recibe un folio único `AG-AAAA-NNNNN`. El ciudadano lo ve en su tarjeta, en el aviso y en el correo de «pipa programada» | `siguienteFolio()`, `SolicitudCard` |
+| RF-019 Planeación en tres pipas | Cada cita nueva se asigna sola a la pipa con menos litros ese día. «Volver a planear» reparte otra vez toda la semana; con los mismos datos el resultado siempre es igual | `Planeador`, `GET /planeacion`, `POST /planeacion/recalcular` |
+| RF-020 Reasignar | El delegado pasa una cita a otra pipa (`PATCH /solicitudes/{id}/pipa`) o a otro repartidor (como antes) | Panel › Planeación de pipas |
+| RF-024 Confirmar con folio | El repartidor escribe el folio de la cita y elige la pipa al registrar la entrega; con un folio distinto se rechaza | `RepartidorScreens.kt`, `PATCH /entregas/{id}` |
+| RNF-M-002 Parámetros | Litros por persona, viajes por día y capacidad de cada pipa se cambian desde el panel y se guardan en `parametros.json` (respaldado en Postgres), sin tocar el código | `GET` / `PUT /parametros` |
+| RNF-U-002 Letra y contraste | En «Mi perfil»: letra Normal, Grande o Muy grande y alto contraste. Se guarda en el dispositivo y aplica en toda la app y en la web | `Accesibilidad` (`Theme.kt`) |
+| RI-012 Notificaciones push | Cada aviso de la app también se manda por Firebase Cloud Messaging, aunque la app esté cerrada | `Push.kt`, `PushService.kt` |
+
+### Activar las notificaciones push (Firebase)
+
+1. En https://console.firebase.google.com crea un proyecto y agrega una app **Android** con el paquete `com.logue.frontend`.
+2. Descarga `google-services.json` y ponlo en `frontend/androidApp/`. Con el archivo ahí, Gradle aplica solo el plugin de Google Services.
+3. En Firebase › Configuración del proyecto › Cuentas de servicio › **Generar nueva clave privada**. Copia todo el contenido del JSON en la variable de entorno `FIREBASE_CREDENCIALES` del servicio en Render.
+4. Vuelve a publicar el backend y a instalar la app. Al iniciar sesión, la app registra el teléfono (`POST /usuarios/yo/push-token`).
+
+Sin estos pasos todo funciona igual, con notificaciones locales y correo.

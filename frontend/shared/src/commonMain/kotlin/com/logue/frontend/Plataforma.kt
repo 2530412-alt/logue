@@ -87,6 +87,12 @@ object Plataforma {
     /** Abre el diálogo de impresión con un reporte en HTML (web). `null` donde no se puede. */
     var imprimirHtml: ((html: String) -> Unit)? = null
 
+    /**
+     * Notificaciones push (solo Android con Firebase configurado): entrega el token del teléfono para que
+     * el servidor le mande avisos aunque la app esté cerrada. `null` donde no hay push.
+     */
+    var obtenerTokenPush: ((alTener: (String) -> Unit) -> Unit)? = null
+
     /** Fecha y hora local para el encabezado de los reportes («27/11/2026 21:40»). */
     var fechaHoraLocal: () -> String = { formatDia(fechaUtc(0)) }
 }

@@ -33,7 +33,40 @@ object Tema {
     }
 }
 
+/**
+ * TAMAÑO DE LETRA Y CONTRASTE (SRS: RNF-U-002, caso de prueba CP-045).
+ * Se cambian en «Mi perfil» y se guardan en el dispositivo. La letra se agranda en toda la app
+ * (AquaGoTheme multiplica la escala de fuente) y el alto contraste oscurece textos y bordes.
+ */
+object Accesibilidad {
+    private const val CLAVE_ESCALA = "accesibilidad_escala"
+    private const val CLAVE_CONTRASTE = "accesibilidad_contraste"
+
+    /** Escalas que se ofrecen: normal, grande y muy grande. */
+    val ESCALAS = listOf(1.0f to "Normal", 1.15f to "Grande", 1.3f to "Muy grande")
+
+    var escala by mutableStateOf(runCatching { Plataforma.almacen.leer(CLAVE_ESCALA)?.toFloatOrNull() }.getOrNull()?.coerceIn(0.8f, 1.6f) ?: 1.0f)
+        private set
+
+    var altoContraste by mutableStateOf(runCatching { Plataforma.almacen.leer(CLAVE_CONTRASTE) == "1" }.getOrDefault(false))
+        private set
+
+    fun cambiarEscala(nueva: Float) {
+        escala = nueva.coerceIn(0.8f, 1.6f)
+        runCatching { Plataforma.almacen.guardar(CLAVE_ESCALA, escala.toString()) }
+    }
+
+    fun cambiarContraste(activo: Boolean) {
+        altoContraste = activo
+        runCatching { Plataforma.almacen.guardar(CLAVE_CONTRASTE, if (activo) "1" else "0") }
+    }
+}
+
 private fun c(claro: Long, oscuro: Long): Color = Color(if (Tema.oscuro) oscuro else claro)
+
+/** Como [c], pero con alto contraste usa [claroHC] / [oscuroHC]. */
+private fun hc(claro: Long, oscuro: Long, claroHC: Long, oscuroHC: Long): Color =
+    if (Accesibilidad.altoContraste) c(claroHC, oscuroHC) else c(claro, oscuro)
 
 /**
  * Paleta única de AquaGo, igual a la del diseño de la propuesta web (azul AquaGo #0B5CAD,
@@ -47,12 +80,12 @@ private fun c(claro: Long, oscuro: Long): Color = Color(if (Tema.oscuro) oscuro 
  * Los nombres son los mismos de antes, así todas las pantallas toman el tema sin cambiar su lógica.
  */
 object AppColors {
-    val Background: Color get() = c(0xFFE6ECF2, 0xFF0E1620)
-    val Surface: Color get() = c(0xFFF6F8FA, 0xFF16212C)
+    val Background: Color get() = hc(0xFFE6ECF2, 0xFF0E1620, 0xFFFFFFFF, 0xFF000000)
+    val Surface: Color get() = hc(0xFFF6F8FA, 0xFF16212C, 0xFFFFFFFF, 0xFF000000)
     val SurfaceAlt: Color get() = c(0xFFE2E9F0, 0xFF1D2A37)
-    val Border: Color get() = c(0xFFD2DCE6, 0xFF2A3A4A)
-    val BorderStrong: Color get() = c(0xFFAFC1D3, 0xFF3C5064)
-    val Accent: Color get() = c(0xFF0B5CAD, 0xFF2E7FD0)
+    val Border: Color get() = hc(0xFFD2DCE6, 0xFF2A3A4A, 0xFF000000, 0xFFFFFFFF)
+    val BorderStrong: Color get() = hc(0xFFAFC1D3, 0xFF3C5064, 0xFF000000, 0xFFFFFFFF)
+    val Accent: Color get() = hc(0xFF0B5CAD, 0xFF2E7FD0, 0xFF003A80, 0xFF8CC8FF)
     val AccentDark: Color get() = c(0xFF083F7A, 0xFF0D2B4B)
     val AzulNoche: Color get() = c(0xFF062F5C, 0xFF09203A)
     val AccentLight: Color get() = c(0xFF3FA9E6, 0xFF5AB6EC)
@@ -62,8 +95,8 @@ object AppColors {
     /** El nombre «AquaGo» sobre fondo claro u oscuro. */
     val Marca: Color get() = c(0xFF083F7A, 0xFFE2E9F1)
     val OnAccent: Color get() = Color(0xFFFFFFFF)
-    val TextPrimary: Color get() = c(0xFF13263D, 0xFFE2E9F1)
-    val TextMuted: Color get() = c(0xFF475A70, 0xFF9CADBF)
+    val TextPrimary: Color get() = hc(0xFF13263D, 0xFFE2E9F1, 0xFF000000, 0xFFFFFFFF)
+    val TextMuted: Color get() = hc(0xFF475A70, 0xFF9CADBF, 0xFF1A1A1A, 0xFFEDEDED)
     val Green: Color get() = c(0xFF14744A, 0xFF5BC98E)
     val Blue: Color get() = c(0xFF075E8F, 0xFF6CB9E8)
     val Yellow: Color get() = c(0xFF8A5300, 0xFFE3AB4F)

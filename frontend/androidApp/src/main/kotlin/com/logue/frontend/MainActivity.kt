@@ -55,6 +55,8 @@ class MainActivity : FragmentActivity() {
                 lanzadorUbicacion.launch(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION))
             }
         }
+        // Notificaciones push: App.kt pide el token al iniciar sesión y lo registra en el servidor
+        Plataforma.obtenerTokenPush = { alTener -> PushService.obtenerToken(alTener) }
         pedirPermisos()
 
         setContent {

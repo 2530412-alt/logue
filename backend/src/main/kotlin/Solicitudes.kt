@@ -55,6 +55,15 @@ data class Solicitud(
     /** Cuándo se creó y cuándo cambió por última vez (ISO-8601). Sirve para resolver conflictos de la sincronización. */
     val creadaEn: String? = null,
     val actualizadoEn: String? = null,
+    // --- Planeación (Planeacion.kt): folio de la cita, pipa asignada y cálculo de litros de la familia ---
+    /** Folio único de la cita (AG-AAAA-NNNNN). El repartidor lo confirma al entregar. */
+    val folio: String? = null,
+    /** Número de pipa que lleva el agua (1, 2 o 3 con los parámetros de fábrica). */
+    val pipa: Int? = null,
+    /** Personas que viven en la casa (las escribe el ciudadano al pedir la pipa). */
+    val integrantes: Int? = null,
+    /** Litros que necesita la familia a la semana (integrantes × litros por persona). */
+    val litrosSemanales: Int? = null,
     // --- Puntos 14 y 17: solo en las respuestas al repartidor (no se guardan con la solicitud) ---
     val nombreCiudadano: String? = null,
     val telefonoCiudadano: String? = null,

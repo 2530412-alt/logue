@@ -29,6 +29,8 @@ fun PerfilScreen(session: LoginResponse, onBack: () -> Unit, onSessionExpired: (
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         AuthHeader(title = "Mi perfil", subtitle = "Consulta y corrige tus datos de contacto", onBack = onBack)
+        // Tamaño de letra y contraste: funciona aun sin conexión (se guarda en el dispositivo)
+        TarjetaAccesibilidad()
         when (carga) {
             Carga.Cargando -> Text("Cargando...", color = AppColors.TextMuted)
             is Carga.Fallo -> AppCard {
@@ -391,6 +393,35 @@ private fun TarjetaCorreo(
         mensaje?.let { (texto, ok) ->
             Spacer(Modifier.height(8.dp))
             Text(texto, color = if (ok) AppColors.Green else AppColors.Red, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** RNF-U-002 / CP-045: el usuario agranda la letra y activa el alto contraste. */
+@Composable
+fun TarjetaAccesibilidad() {
+    AppCard {
+        FormSectionTitle("Tamaño de letra y contraste")
+        Text("Elige cómo quieres ver AquaGo. Se aplica en todas las pantallas.", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Accesibilidad.ESCALAS.forEach { (escala, nombre) ->
+                val activa = Accesibilidad.escala == escala
+                if (activa) BotonColor(nombre, AppColors.Accent, { Accesibilidad.cambiarEscala(escala) }, Modifier.weight(1f))
+                else BotonSecundario(nombre, { Accesibilidad.cambiarEscala(escala) }, Modifier.weight(1f))
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Alto contraste", fontWeight = FontWeight.SemiBold)
+                Text("Textos y bordes más oscuros, fondo blanco", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+            }
+            Switch(
+                checked = Accesibilidad.altoContraste,
+                onCheckedChange = { Accesibilidad.cambiarContraste(it) },
+                colors = SwitchDefaults.colors(checkedTrackColor = AppColors.Accent)
+            )
         }
     }
 }

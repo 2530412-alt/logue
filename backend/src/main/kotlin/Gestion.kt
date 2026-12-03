@@ -329,6 +329,9 @@ class Gestion(
 
     /** Correo «tu cuenta fue aprobada» (lo conecta Routing.kt con el servicio de correo). */
     var correoCuentaActivada: ((User) -> Unit)? = null
+
+    /** Notificación push de cada aviso (la conecta Routing.kt con Firebase; `null` = sin push). */
+    var pushAviso: ((para: String, titulo: String, texto: String) -> Unit)? = null
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     val bitacora = ColeccionJson(File(dir, "bitacora.json"), RegistroBitacora.serializer(), maximo = 5_000)
@@ -384,6 +387,14 @@ class Gestion(
         } catch (e: Exception) {
             log.error("No se pudo guardar el aviso", e)
         }
+        // Y al teléfono como notificación push, aunque la app esté cerrada (Push.kt)
+        if (para != PARA_DELEGADO) {
+            try {
+                pushAviso?.invoke(para.trim().lowercase(), titulo, texto)
+            } catch (e: Exception) {
+                log.warn("No se pudo mandar la notificación push: ${e.message}")
+            }
+        }
         // Lo del delegado también le llega por correo (nueva cita, cuenta por revisar, entrega fallida...)
         if (para == PARA_DELEGADO) {
             try {
@@ -426,13 +437,13 @@ class Gestion(
         )
         val cuando = "${despues.dia} a las ${despues.hora} h"
         if (antes == null) {
-            avisar(despues.username, "Recibimos tu solicitud", "Tu pipa de ${despues.capacidadLitros} L para el $cuando quedó registrada. Te avisaremos cuando se programe.", "SOLICITUD")
+            avisar(despues.username, "Recibimos tu solicitud", "Tu pipa de ${despues.capacidadLitros} L para el $cuando quedó registrada${despues.folio?.let { " con el folio $it" } ?: ""}. Te avisaremos cuando se programe.", "SOLICITUD")
             avisar(PARA_DELEGADO, "Nueva solicitud", "${despues.username} pidió ${despues.capacidadLitros} L para el $cuando (${despues.domicilio}).", "SOLICITUD")
             return
         }
         if (antes.estado == despues.estado) return
         val (titulo, texto) = when (despues.estado) {
-            EstadoSolicitud.PROGRAMADA -> "Tu pipa ya está programada" to "Llegará el $cuando${despues.repartidor?.let { " con $it" } ?: ""}."
+            EstadoSolicitud.PROGRAMADA -> "Tu pipa ya está programada" to "Llegará el $cuando${despues.repartidor?.let { " con $it" } ?: ""}.${despues.folio?.let { " Folio: $it." } ?: ""}"
             EstadoSolicitud.EN_CAMINO -> "Tu pipa va en camino" to "El repartidor ya salió hacia ${despues.domicilio}."
             EstadoSolicitud.EN_ATENCION -> "Tu pipa llegó" to "El repartidor está surtiendo el agua en ${despues.domicilio}."
             EstadoSolicitud.ENTREGADA -> "Pipa entregada" to "Se entregaron ${despues.litrosEntregados ?: despues.capacidadLitros} L. ¡Gracias!"

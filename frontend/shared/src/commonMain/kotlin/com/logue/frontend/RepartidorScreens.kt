@@ -164,6 +164,10 @@ fun OperadorScreen(
             var litros by remember(d) { mutableStateOf(d.entrega.capacidadLitros.toString()) }
             var observacion by remember(d) { mutableStateOf("") }
             var error by remember(d) { mutableStateOf<String?>(null) }
+            // RF-024: la entrega se confirma con el folio de la cita y se registra la pipa
+            var folio by remember(d) { mutableStateOf("") }
+            val pipas = remember { ParametrosLocales.leer().pipas }
+            var pipa by remember(d) { mutableStateOf(d.entrega.pipa ?: pipas.firstOrNull()?.numero) }
             DialogoConfirmacion(
                 titulo = "Confirmar entrega",
                 texto = "${d.entrega.domicilio}, ${d.entrega.colonia}",
@@ -171,13 +175,39 @@ fun OperadorScreen(
                 onCerrar = { dialogo = null },
                 onConfirmar = {
                     val l = litros.trim().toIntOrNull()
-                    if (l == null || l !in 0..99_999) error = "Escribe los litros con números"
+                    val folioCita = d.entrega.folio
+                    if (folio.isBlank()) error = "Escribe el folio de la cita"
+                    else if (folioCita != null && !folio.trim().equals(folioCita, ignoreCase = true)) error = "El folio no coincide con el de esta cita"
+                    else if (l == null || l !in 0..99_999) error = "Escribe los litros con números"
+                    else if (pipa == null) error = "Elige la pipa"
                     else {
                         dialogo = null
-                        guardar(d.entrega.id, CambioEntrega(EstadoSolicitud.ENTREGADA, litrosEntregados = l, observacion = observacion.trim().ifBlank { null }))
+                        guardar(d.entrega.id, CambioEntrega(EstadoSolicitud.ENTREGADA, litrosEntregados = l, observacion = observacion.trim().ifBlank { null }, folio = folio.trim().uppercase(), pipa = pipa))
                     }
                 }
             ) {
+                OutlinedTextField(
+                    value = folio,
+                    onValueChange = { folio = it.take(20); error = null },
+                    label = { Text("Folio de la cita") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = authFieldColors(),
+                    supportingText = { Text("Pídelo al ciudadano o léelo en su app (ejemplo: AG-2026-00012)", color = AppColors.TextMuted) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Pipa", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pipas.forEach { p ->
+                        Row(
+                            Modifier.clip(RoundedCornerShape(12.dp)).clickable { pipa = p.numero; error = null }.padding(end = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = pipa == p.numero, onClick = { pipa = p.numero; error = null }, colors = RadioButtonDefaults.colors(selectedColor = AppColors.Accent))
+                            Text(p.nombre)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = litros,
                     onValueChange = { litros = it.filter(Char::isDigit).take(5); error = null },
@@ -272,6 +302,7 @@ private fun ParadaCard(
             InfoRow(Icono.UBICACION, listOf(e.domicilio, e.colonia).filter { it.isNotBlank() }.joinToString(", "), fuerte = true)
             e.referencia?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Referencia: $it") }
             InfoRow(Icono.GOTA, "${formatLitros(e.capacidadLitros)} L" + (e.litrosEntregados?.takeIf { e.estado == EstadoSolicitud.ENTREGADA }?.let { " · entregados ${formatLitros(it)} L" } ?: ""), fuerte = true)
+            e.folio?.let { InfoRow(Icono.RECIBO, "Folio: $it" + (e.pipa?.let { p -> " · Pipa $p" } ?: ""), color = AppColors.Accent) }
             InfoRow(Icono.PERSONA, "Ciudadano: ${e.nombreCiudadano ?: e.username}")
             e.telefonoCiudadano?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.PERFIL, "Teléfono: $it") }
             e.notas?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Notas: $it") }

@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -233,6 +234,10 @@ fun SolicitudCard(s: Solicitud, enabled: Boolean = true, onCancelar: (() -> Unit
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             InfoRow(Icono.UBICACION, listOf(s.domicilio, s.colonia).filter { it.isNotBlank() }.joinToString(", "), fuerte = true)
+            // RF-021: el ciudadano ve el folio de su cita (lo confirma el repartidor al entregar)
+            s.folio?.let { InfoRow(Icono.RECIBO, "Folio de tu cita: $it", color = AppColors.Accent, fuerte = true) }
+            s.pipa?.takeIf { !esFinal(s.estado) }?.let { InfoRow(Icono.CAMION, "Pipa $it") }
+            s.litrosSemanales?.let { InfoRow(Icono.PERSONA, "Tu familia: ${s.integrantes ?: "-"} personas · ${formatLitros(it)} L a la semana") }
             s.referencia?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Referencia: $it") }
             s.repartidor?.takeIf { it.isNotBlank() && !esFinal(s.estado) }?.let { InfoRow(Icono.CAMION, "Repartidor: $it") }
             if (s.estado == EstadoSolicitud.ENTREGADA && s.litrosEntregados != null) {
@@ -363,6 +368,10 @@ fun PedirPipaScreen(
 ) {
     val perfil = remember { Offline.perfilGuardado(session.username) }
     var litros by remember { mutableStateOf<Int?>(null) }
+    // RF-017: personas en la casa -> litros que necesita la familia a la semana
+    var integrantes by remember { mutableStateOf("") }
+    val parametros = remember { ParametrosLocales.leer() }
+    val numIntegrantes = integrantes.toIntOrNull()
     var agenda by remember { mutableStateOf<Agenda?>(null) }
     var agendaSinRed by remember { mutableStateOf(false) }
     var dia by remember { mutableStateOf<String?>(null) }
@@ -388,6 +397,7 @@ fun PedirPipaScreen(
 
     fun validar(): String? = when {
         litros == null -> "Elige cuántos litros necesitas"
+        numIntegrantes == null || numIntegrantes !in 1..30 -> "Escribe cuántas personas viven en tu casa (1 a 30)"
         dia == null -> "Elige el día de entrega"
         hora == null -> "Elige la hora de entrega"
         domicilio.isBlank() -> "Elige tu calle y escribe el número de tu casa"
@@ -413,6 +423,15 @@ fun PedirPipaScreen(
                     }
                     Spacer(Modifier.height(10.dp))
                 }
+                AquaGoTextField(
+                    integrantes,
+                    { integrantes = it.filter(Char::isDigit).take(2); error = null },
+                    "¿Cuántas personas viven en tu casa?",
+                    keyboardType = KeyboardType.Number,
+                    supportingText = numIntegrantes?.takeIf { it in 1..30 }?.let {
+                        "Tu familia necesita ${formatLitros(litrosSemanales(it, parametros))} L a la semana (${formatLitros(parametros.litrosPorPersonaSemana)} L por persona)"
+                    } ?: "Con esto calculamos los litros que necesita tu familia cada semana"
+                )
             }
             Paso(2, "¿Qué día y a qué hora?") {
                 val a = agenda
@@ -518,7 +537,8 @@ fun PedirPipaScreen(
                             domicilio = domicilio.trim(),
                             colonia = colonia.trim().ifBlank { null },
                             referencia = referencia.trim().ifBlank { null },
-                            notas = notas.trim().ifBlank { null }
+                            notas = notas.trim().ifBlank { null },
+                            integrantes = numIntegrantes
                         )
                     )
                     enviando = false
@@ -535,6 +555,7 @@ fun PedirPipaScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 InfoRow(Icono.GOTA, "${formatLitros(litros ?: 0)} litros", fuerte = true)
+                numIntegrantes?.let { InfoRow(Icono.PERSONA, "$it personas · ${formatLitros(litrosSemanales(it, parametros))} L a la semana") }
                 InfoRow(Icono.CALENDARIO, "${nombreDiaSemana(dia.orEmpty())} ${formatDia(dia.orEmpty())} · ${hora.orEmpty()} h")
                 InfoRow(Icono.UBICACION, listOf(domicilio.trim(), colonia.trim()).filter { it.isNotBlank() }.joinToString(", "))
                 if (referencia.isNotBlank()) InfoRow(Icono.NOTA, referencia.trim())

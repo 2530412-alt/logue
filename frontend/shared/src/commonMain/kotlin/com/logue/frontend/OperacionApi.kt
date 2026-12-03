@@ -23,7 +23,9 @@ data class NuevaSolicitud(
     val domicilio: String? = null,
     val colonia: String? = null,
     val referencia: String? = null,
-    val notas: String? = null
+    val notas: String? = null,
+    /** Personas que viven en la casa (cálculo de litros semanales). */
+    val integrantes: Int? = null
 )
 
 /** Cuerpo de `PATCH /entregas/{id}`. */
@@ -32,7 +34,11 @@ data class CambioEntrega(
     val estado: String,
     val litrosEntregados: Int? = null,
     val observacion: String? = null,
-    val actualizadoEn: String? = null
+    val actualizadoEn: String? = null,
+    /** Folio de la cita que escribe el repartidor al confirmar la entrega. */
+    val folio: String? = null,
+    /** Pipa con la que se entregó. */
+    val pipa: Int? = null
 )
 
 /** Un cambio hecho sin conexión, guardado en la cola del teléfono hasta que se sube con `POST /sync`. */

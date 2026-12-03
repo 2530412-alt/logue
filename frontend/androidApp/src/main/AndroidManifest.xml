@@ -36,6 +36,18 @@
             </intent-filter>
         </activity>
 
+        <!-- Notificaciones push de Firebase (PushService.kt): avisos aunque la app esté cerrada -->
+        <service
+                android:name=".PushService"
+                android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+                android:name="com.google.firebase.messaging.default_notification_channel_id"
+                android:value="aquago_avisos" />
+
     </application>
 
 </manifest>

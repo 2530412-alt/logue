@@ -35,6 +35,7 @@ private enum class Seccion(val titulo: String, val icono: Icono) {
     INICIO("Inicio", Icono.INICIO),
     SOLICITUDES("Solicitudes", Icono.GOTA),
     RUTAS("Rutas del día", Icono.CAMION),
+    PLANEACION("Planeación de pipas", Icono.CALENDARIO),
     REPARTIDORES("Repartidores", Icono.PERSONA),
     CALLES("Calles y mapa", Icono.MAPA),
     USUARIOS("Usuarios", Icono.PERSONA),
@@ -150,6 +151,8 @@ fun PanelDelegado(
                             onEliminar = { s -> accion("Solicitud enviada a la papelera (se recupera durante 50 días)") { eliminarSolicitud(session.token, s.id) } }
                         )
                         Seccion.RUTAS -> SeccionRutas(lista, ancha)
+                        // Cálculo de litros, planeación de la semana en pipas y parámetros (PanelPlaneacion.kt)
+                        Seccion.PLANEACION -> SeccionPlaneacion(session, recarga, ancha, onSessionExpired, onCambio = { recarga++ })
                         Seccion.USUARIOS -> SeccionUsuarios(usuarios, ancha,
                             onEstado = { u, estado ->
                                 accion(if (estado == EstadoCuenta.ACTIVA) "Cuenta de ${u.username} activada" else "Cuenta de ${u.username} desactivada") {
@@ -412,6 +415,8 @@ private fun SolicitudAdminCard(s: Solicitud, modifier: Modifier, onAsignar: () -
             InfoRow(Icono.UBICACION, listOf(s.domicilio, s.colonia).filter { it.isNotBlank() }.joinToString(", "), fuerte = true)
             s.referencia?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Referencia: $it") }
             InfoRow(Icono.CALENDARIO, "${formatDia(s.dia)} · ${s.hora} h")
+            s.folio?.let { InfoRow(Icono.RECIBO, "Folio $it" + (s.pipa?.let { p -> " · Pipa $p" } ?: ""), color = AppColors.Accent, fuerte = true) }
+            s.litrosSemanales?.let { InfoRow(Icono.PERSONA, "Familia de ${s.integrantes ?: "-"} · necesita ${formatLitros(it)} L a la semana") }
             InfoRow(Icono.CAMION, s.repartidor?.let { "Repartidor: $it" + (s.orden?.let { o -> " · parada $o" } ?: "") } ?: "Sin repartidor")
             s.notas?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Notas: $it") }
             if (s.estado == EstadoSolicitud.ENTREGADA) InfoRow(Icono.CHECK, "Entregados: ${formatLitros(s.litrosEntregados ?: s.capacidadLitros)} L", color = AppColors.Green)

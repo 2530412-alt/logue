@@ -184,6 +184,11 @@ object TablasDb {
         // Punto 17: ubicación GPS de la casa del ciudadano
         st.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION")
         st.execute("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS lon DOUBLE PRECISION")
+        // Planeación: folio de la cita, pipa y cálculo de litros de la familia (Planeacion.kt)
+        st.execute("ALTER TABLE solicitudes ADD COLUMN IF NOT EXISTS folio TEXT")
+        st.execute("ALTER TABLE solicitudes ADD COLUMN IF NOT EXISTS pipa INT")
+        st.execute("ALTER TABLE solicitudes ADD COLUMN IF NOT EXISTS integrantes INT")
+        st.execute("ALTER TABLE solicitudes ADD COLUMN IF NOT EXISTS litros_semanales INT")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_usuario ON solicitudes (usuario_clave)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_dia ON solicitudes (dia)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_calle ON solicitudes (calle_id)")
@@ -201,7 +206,8 @@ object TablasDb {
         val indices = listOf(
             "CREATE UNIQUE INDEX IF NOT EXISTS usuarios_telefono_unico ON usuarios (telefono) WHERE telefono <> '' AND eliminado_en IS NULL",
             "CREATE UNIQUE INDEX IF NOT EXISTS usuarios_correo_unico ON usuarios (lower(correo)) WHERE correo <> '' AND eliminado_en IS NULL",
-            "CREATE UNIQUE INDEX IF NOT EXISTS pagos_folio_unico ON pagos (lower(folio)) WHERE folio <> '' AND eliminado_en IS NULL"
+            "CREATE UNIQUE INDEX IF NOT EXISTS pagos_folio_unico ON pagos (lower(folio)) WHERE folio <> '' AND eliminado_en IS NULL",
+            "CREATE UNIQUE INDEX IF NOT EXISTS solicitudes_folio_unico ON solicitudes (folio) WHERE folio IS NOT NULL AND eliminada_en IS NULL"
         )
         for (sql in indices) {
             try {
@@ -346,7 +352,8 @@ object TablasDb {
         c.createStatement().use { st ->
             st.executeQuery(
                 "SELECT s.id, COALESCE(u.username, s.usuario_clave), s.dia, s.hora, s.capacidad_litros, s.domicilio, s.colonia, s.estado, " +
-                    "s.repartidor, s.referencia, s.notas, s.litros_entregados, s.observacion, s.orden, s.creada_en, s.actualizado_en " +
+                    "s.repartidor, s.referencia, s.notas, s.litros_entregados, s.observacion, s.orden, s.creada_en, s.actualizado_en, " +
+                    "s.folio, s.pipa, s.integrantes, s.litros_semanales " +
                     "FROM solicitudes s LEFT JOIN usuarios u ON u.clave = s.usuario_clave WHERE s.eliminada_en IS NULL"
             ).use { rs ->
                 buildList {
@@ -367,7 +374,11 @@ object TablasDb {
                             observacion = rs.getString(13),
                             orden = rs.intONull(14),
                             creadaEn = rs.getString(15),
-                            actualizadoEn = rs.getString(16)
+                            actualizadoEn = rs.getString(16),
+                            folio = rs.getString(17),
+                            pipa = rs.intONull(18),
+                            integrantes = rs.intONull(19),
+                            litrosSemanales = rs.intONull(20)
                         )
                     )
                 }
@@ -432,15 +443,18 @@ object TablasDb {
         c.prepareStatement(
             """
             INSERT INTO solicitudes (id, usuario_clave, dia, hora, capacidad_litros, domicilio, colonia, calle_id, estado, repartidor,
-                                     referencia, notas, litros_entregados, observacion, orden, creada_en, actualizado_en)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                     referencia, notas, litros_entregados, observacion, orden, creada_en, actualizado_en,
+                                     folio, pipa, integrantes, litros_semanales)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET
                 usuario_clave = EXCLUDED.usuario_clave, dia = EXCLUDED.dia, hora = EXCLUDED.hora,
                 capacidad_litros = EXCLUDED.capacidad_litros, domicilio = EXCLUDED.domicilio, colonia = EXCLUDED.colonia,
                 calle_id = EXCLUDED.calle_id, estado = EXCLUDED.estado, repartidor = EXCLUDED.repartidor,
                 referencia = EXCLUDED.referencia, notas = EXCLUDED.notas, litros_entregados = EXCLUDED.litros_entregados,
                 observacion = EXCLUDED.observacion, orden = EXCLUDED.orden, creada_en = EXCLUDED.creada_en,
-                actualizado_en = EXCLUDED.actualizado_en, eliminada_en = NULL, eliminada_por = NULL
+                actualizado_en = EXCLUDED.actualizado_en, folio = EXCLUDED.folio, pipa = EXCLUDED.pipa,
+                integrantes = EXCLUDED.integrantes, litros_semanales = EXCLUDED.litros_semanales,
+                eliminada_en = NULL, eliminada_por = NULL
             """.trimIndent()
         ).use { ps ->
             ps.setString(1, s.id)
@@ -460,6 +474,10 @@ object TablasDb {
             ps.setIntONull(15, s.orden)
             ps.setString(16, s.creadaEn)
             ps.setString(17, s.actualizadoEn)
+            ps.setString(18, s.folio)
+            ps.setIntONull(19, s.pipa)
+            ps.setIntONull(20, s.integrantes)
+            ps.setIntONull(21, s.litrosSemanales)
             ps.executeUpdate()
         }
     }

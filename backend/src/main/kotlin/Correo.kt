@@ -196,7 +196,8 @@ class Avisos(private val correos: Correos, private val users: UserRepository) {
         if (!user.correoVerificado || user.correo.isBlank()) return
         val litros = miles(s.capacidadLitros)
         val (asunto, texto) = when (s.estado) {
-            EstadoSolicitud.PROGRAMADA -> "Tu pipa quedó programada" to "Tu pipa de <b>$litros L</b> llegará el <b>${formatoDia(s.dia)}</b> alrededor de las <b>${s.hora}</b>."
+            EstadoSolicitud.PROGRAMADA -> "Tu pipa quedó programada" to ("Tu pipa de <b>$litros L</b> llegará el <b>${formatoDia(s.dia)}</b> alrededor de las <b>${s.hora}</b>." +
+                (s.folio?.let { " El folio de tu cita es <b>${escaparHtml(it)}</b>." } ?: ""))
             EstadoSolicitud.EN_CAMINO -> "Tu pipa va en camino" to "El repartidor ya va hacia <b>${escaparHtml(s.domicilio)}</b> con tu pipa de <b>$litros L</b>."
             EstadoSolicitud.ENTREGADA -> "Tu pipa fue entregada" to "Se entregaron <b>${miles(s.litrosEntregados ?: s.capacidadLitros)} L</b> en ${escaparHtml(s.domicilio)}. ¡Gracias por usar AquaGo!"
             EstadoSolicitud.NO_ENTREGADA -> "No se pudo entregar tu pipa" to "El repartidor no pudo entregar tu pipa: ${escaparHtml(s.observacion ?: "no se encontró a nadie")}. Puedes pedir otra desde la app."

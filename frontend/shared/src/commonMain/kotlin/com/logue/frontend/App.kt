@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 /** Pantallas que se ven antes de iniciar sesión. */
@@ -66,6 +67,13 @@ fun App() {
         }
         val backToLogin = { authScreen = AuthScreen.LOGIN }
         val current = session
+        val scope = rememberCoroutineScope()
+        // Con sesión: se guardan los parámetros de las pipas y se registra el teléfono para las notificaciones push
+        LaunchedEffect(current?.token) {
+            val s = current ?: return@LaunchedEffect
+            obtenerParametros(s.token)
+            Plataforma.obtenerTokenPush?.invoke { tokenPush -> scope.launch { registrarTokenPush(s.token, tokenPush) } }
+        }
 
         Surface(
             modifier = Modifier.fillMaxSize(),

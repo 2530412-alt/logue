@@ -12,7 +12,7 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 
 /** Módulo que arranca `main.kt`: toma la configuración real (users.json, variables de entorno). */
-fun Application.rootModule() = aquaGoModule(mantenimiento = true)
+fun Application.rootModule() = aquaGoModule(mantenimiento = true, parametros = defaultParametrosStore(), servidorReal = true)
 
 /**
  * Arma el servidor. Cada pieza se puede reemplazar en las pruebas (usuarios, almacén de fotos,
@@ -38,7 +38,11 @@ fun Application.aquaGoModule(
     /** OCR de los recibos de predial (Fase 5). En las pruebas se cambia por uno de mentiras. */
     lector: LectorRecibos = LectorTesseract(),
     /** Punto 14: buscar repartidor automáticamente al crear cada solicitud. */
-    asignacionAutomatica: Boolean = true
+    asignacionAutomatica: Boolean = true,
+    /** Parametros del calculo de litros y de la planeacion en pipas (Planeacion.kt). En las pruebas, en memoria. */
+    parametros: ParametrosStore = ParametrosStore(),
+    /** `true` en el servidor real: completa folio y pipa de las solicitudes de antes y activa el envio push. */
+    servidorReal: Boolean = false
 ) {
     configureLogging()
     configureCors(corsOrigins)
@@ -47,7 +51,12 @@ fun Application.aquaGoModule(
     configureSecurity(tokens)
     configureRateLimit(loginsPerMinute)
     val gestion = Gestion(gestionDir, users, solicitudes, pagos, clock, lector = lector)
-    configureRouting(users, pagos, remote, tokens, attempts, recovery, solicitudes, clock, syncLog, integraciones, gestion, asignacionAutomatica)
+    if (servidorReal) {
+        runCatching { completarFoliosYPipas(solicitudes, parametros) }
+            .onFailure { LoggerFactory.getLogger("com.logue.Planeacion").error("No se pudieron completar folios y pipas", it) }
+    }
+    val push = if (servidorReal) PushFirebase.desdeEntorno() else null
+    configureRouting(users, pagos, remote, tokens, attempts, recovery, solicitudes, clock, syncLog, integraciones, gestion, asignacionAutomatica, parametros, push)
     if (mantenimiento) programarMantenimiento(gestion)
 }
 
