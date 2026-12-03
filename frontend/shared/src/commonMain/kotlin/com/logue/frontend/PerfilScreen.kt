@@ -90,17 +90,31 @@ private fun PerfilFormulario(session: LoginResponse, perfil: Perfil, onSessionEx
     // Servicio de correo: avisos de tus pipas y recuperar la contraseña por correo
     TarjetaCorreo(session, guardado, onActualizado = { guardado = it }, onSessionExpired = onSessionExpired)
 
-    AppCard {
-        FormSectionTitle("Domicilio")
-        // La calle se elige de la lista de Las Camelinas; solo se escribe el número
-        CampoCalle(calle, { calle = it })
-        Spacer(Modifier.height(12.dp))
-        AquaGoTextField(
-            value = colonia,
-            onValueChange = { colonia = it },
-            label = "Colonia o localidad",
-            capitalization = KeyboardCapitalization.Words
-        )
+    val esCiudadano = guardado.role == Roles.CIUDADANO
+    if (esCiudadano && guardado.calle.isNotBlank()) {
+        // Punto 13: el domicilio registrado está bloqueado; se cambia solo con autorización del delegado
+        TarjetaDomicilioBloqueado(session, guardado, onSessionExpired)
+    } else {
+        AppCard {
+            FormSectionTitle("Domicilio")
+            // La calle se elige de la lista de Las Camelinas; solo se escribe el número
+            CampoCalle(calle, { calle = it })
+            Spacer(Modifier.height(12.dp))
+            if (esCiudadano) {
+                InfoRow(Icono.MAPA, "Colonia: $COLONIA_AUTORIZADA (asignada)")
+                Text(
+                    "Una vez guardado, tu domicilio solo se podrá cambiar con autorización del delegado.",
+                    color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall
+                )
+            } else {
+                AquaGoTextField(
+                    value = colonia,
+                    onValueChange = { colonia = it },
+                    label = "Colonia o localidad",
+                    capitalization = KeyboardCapitalization.Words
+                )
+            }
+        }
     }
 
     PrimaryButton(if (saving) "Guardando..." else "Guardar cambios", enabled = !saving) {
@@ -134,6 +148,100 @@ private fun PerfilFormulario(session: LoginResponse, perfil: Perfil, onSessionEx
     }
     FormError(error)
     info?.let { Text(it, color = AppColors.Green, style = MaterialTheme.typography.bodySmall) }
+}
+
+/**
+ * Domicilio bloqueado (punto 13): se muestra el actual y la opción «Solicitar cambio de domicilio».
+ * La solicitud queda «Pendiente de autorización» hasta que el delegado la aprueba o la rechaza.
+ */
+@Composable
+private fun TarjetaDomicilioBloqueado(session: LoginResponse, perfil: Perfil, onSessionExpired: () -> Unit) {
+    var recarga by remember { mutableStateOf(0) }
+    var formulario by remember { mutableStateOf(false) }
+    var calleNueva by remember { mutableStateOf("") }
+    var motivo by remember { mutableStateOf("") }
+    var mensaje by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+    var enviando by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val solicitudes = cargarDatos(session, recarga, onSessionExpired) { misCambiosDomicilio(it) }
+    val lista = (solicitudes as? Carga.Lista)?.datos.orEmpty()
+    val pendiente = lista.firstOrNull { it.estado == "PENDIENTE" }
+
+    AppCard {
+        FormSectionTitle("Domicilio")
+        InfoRow(Icono.UBICACION, perfil.calle, fuerte = true)
+        InfoRow(Icono.MAPA, "Colonia: ${perfil.colonia.ifBlank { COLONIA_AUTORIZADA }}")
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Tu domicilio está protegido: para cambiarlo, el delegado debe autorizarlo.",
+            color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall
+        )
+        Spacer(Modifier.height(10.dp))
+        when {
+            pendiente != null -> {
+                StatusChip("Pendiente de autorización", AppColors.Yellow)
+                Spacer(Modifier.height(6.dp))
+                Text("Pediste cambiar a «${pendiente.calleNueva}». Motivo: ${pendiente.motivo}", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+            }
+            !formulario -> OutlinedButton(
+                onClick = { formulario = true; mensaje = null },
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Solicitar cambio de domicilio", color = AppColors.Accent) }
+            else -> {
+                Text("Nuevo domicilio", fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(6.dp))
+                CampoCalle(calleNueva, { calleNueva = it })
+                Spacer(Modifier.height(10.dp))
+                AquaGoTextField(
+                    value = motivo,
+                    onValueChange = { motivo = it.take(300) },
+                    label = "Motivo del cambio",
+                    capitalization = KeyboardCapitalization.Sentences
+                )
+                Spacer(Modifier.height(10.dp))
+                PrimaryButton(if (enviando) "Enviando..." else "Enviar solicitud al delegado", enabled = !enviando) {
+                    when {
+                        calleNueva.isBlank() -> mensaje = "Elige la calle nueva y escribe el número" to false
+                        motivo.trim().length < 5 -> mensaje = "Escribe el motivo del cambio" to false
+                        else -> {
+                            enviando = true
+                            scope.launch {
+                                when (val r = pedirCambioDomicilio(session.token, calleNueva, motivo)) {
+                                    is ApiResult.Ok -> {
+                                        mensaje = "Solicitud enviada. Te avisaremos cuando el delegado responda." to true
+                                        formulario = false
+                                        calleNueva = ""
+                                        motivo = ""
+                                        recarga++
+                                    }
+                                    ApiResult.SesionVencida -> onSessionExpired()
+                                    else -> mensaje = (r.mensajeDeError() ?: "No se pudo enviar") to false
+                                }
+                                enviando = false
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { formulario = false }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Cancelar", color = AppColors.TextMuted)
+                }
+            }
+        }
+        mensaje?.let { (texto, ok) ->
+            Spacer(Modifier.height(8.dp))
+            Text(texto, color = if (ok) AppColors.Green else AppColors.Red, style = MaterialTheme.typography.bodySmall)
+        }
+        lista.filter { it.estado != "PENDIENTE" }.take(3).forEach { c ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                (if (c.estado == "APROBADO") "✓ Autorizado: " else "✗ Rechazado: ") + c.calleNueva +
+                    (c.comentario?.let { " · $it" } ?: ""),
+                color = if (c.estado == "APROBADO") AppColors.Green else AppColors.Red,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
 }
 
 /** Correo de la cuenta: guardarlo, pedir el código y verificarlo. */

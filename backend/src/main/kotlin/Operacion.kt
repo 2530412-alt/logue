@@ -245,8 +245,11 @@ class Operaciones(
         }
 
         val usuario = users.find(username)
-        val domicilio = req.domicilio?.trim()?.takeIf { it.isNotEmpty() } ?: usuario?.calle.orEmpty()
-        val colonia = req.colonia?.trim()?.takeIf { it.isNotEmpty() } ?: usuario?.colonia?.takeIf { it.isNotBlank() } ?: "Las Camelinas"
+        // Punto 13: la pipa va al domicilio registrado (bloqueado); solo si la cuenta aún no tiene uno se usa el que mande
+        val registrado = if (usuario != null && usuario.role == Roles.CIUDADANO && usuario.calle.isNotBlank()) usuario else null
+        val domicilio = registrado?.calle?.trim() ?: req.domicilio?.trim()?.takeIf { it.isNotEmpty() } ?: usuario?.calle.orEmpty()
+        val colonia = registrado?.colonia?.ifBlank { COLONIA_AUTORIZADA }
+            ?: req.colonia?.trim()?.takeIf { it.isNotEmpty() } ?: usuario?.colonia?.takeIf { it.isNotBlank() } ?: COLONIA_AUTORIZADA
         val referencia = req.referencia?.trim()?.takeIf { it.isNotEmpty() }
         val notas = req.notas?.trim()?.takeIf { it.isNotEmpty() }
         when {

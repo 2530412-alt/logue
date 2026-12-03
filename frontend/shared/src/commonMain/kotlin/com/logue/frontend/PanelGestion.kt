@@ -1048,3 +1048,100 @@ fun bitacoraCsv(lista: List<RegistroBitacora>): String {
     }
     return (listOf("Fecha,Usuario,Operación,Entidad,Id,Detalle,Antes,Después,Resultado") + filas).joinToString("\r\n")
 }
+
+
+// =================================================================================================
+//  Domicilios (punto 13): el delegado autoriza o rechaza los cambios de domicilio
+// =================================================================================================
+
+@Composable
+fun SeccionDomicilios(session: LoginResponse, recarga: Int, ancha: Boolean, onSessionExpired: () -> Unit, onCambio: () -> Unit) {
+    var local by remember { mutableStateOf(0) }
+    var soloPendientes by remember { mutableStateOf(true) }
+    var aviso by remember { mutableStateOf<AvisoPantalla?>(null) }
+    var porResolver by remember { mutableStateOf<Pair<CambioDomicilio, Boolean>?>(null) }
+    val scope = rememberCoroutineScope()
+    val carga = cargarDatos(session, recarga * 1000 + local, onSessionExpired) { listarCambiosDomicilio(it) }
+
+    Text(
+        "Los ciudadanos no pueden cambiar su domicilio ni su colonia por su cuenta: lo solicitan y aquí lo autorizas. " +
+            "Hasta que lo apruebes, su domicilio no cambia.",
+        color = AppColors.TextMuted
+    )
+    Spacer(Modifier.height(12.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip("Pendientes", soloPendientes) { soloPendientes = true }
+        Chip("Historial", !soloPendientes) { soloPendientes = false }
+    }
+    Spacer(Modifier.height(12.dp))
+    aviso?.let { AvisoAccion(it.texto, it.color) { aviso = null }; Spacer(Modifier.height(12.dp)) }
+
+    when (carga) {
+        Carga.Cargando -> EstadoCargando("Buscando solicitudes de cambio...")
+        is Carga.Fallo -> EstadoError(carga.mensaje) { local++ }
+        is Carga.Lista -> {
+            val lista = carga.datos.filter { (it.estado == "PENDIENTE") == soloPendientes }
+            if (lista.isEmpty()) {
+                EstadoVacio(Icono.UBICACION, if (soloPendientes) "Nada por autorizar" else "Sin historial", "Aquí aparecen las solicitudes de cambio de domicilio de los ciudadanos.")
+            } else {
+                Cuadricula(lista, if (ancha) 2 else 1) { c, mod ->
+                    Tarjeta(mod, borde = if (c.estado == "PENDIENTE") AppColors.AccentLight else AppColors.Border) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(c.nombre.ifBlank { c.username }, fontWeight = FontWeight.Bold)
+                                Text("@${c.username} · ${fechaHoraCorta(c.creadoEn)}", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+                            }
+                            StatusChip(
+                                when (c.estado) { "APROBADO" -> "Autorizado"; "RECHAZADO" -> "Rechazado"; else -> "Pendiente" },
+                                when (c.estado) { "APROBADO" -> AppColors.Green; "RECHAZADO" -> AppColors.Red; else -> AppColors.Yellow }
+                            )
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        InfoRow(Icono.UBICACION, "Actual: ${c.calleActual}, ${c.coloniaActual}")
+                        InfoRow(Icono.MAPA, "Nuevo: ${c.calleNueva}, ${c.coloniaNueva}", color = AppColors.Accent, fuerte = true)
+                        InfoRow(Icono.NOTA, "Motivo: ${c.motivo}")
+                        if (c.estado != "PENDIENTE") {
+                            InfoRow(Icono.CHECK, "Resuelto por ${c.resueltoPor ?: "—"} el ${c.resueltoEn?.let { fechaHoraCorta(it) } ?: "—"}${c.comentario?.let { " · $it" } ?: ""}")
+                        } else {
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                BotonColor("Autorizar", AppColors.Green, { porResolver = c to true }, Modifier.weight(1f), icono = Icono.CHECK)
+                                BotonSecundario("Rechazar", { porResolver = c to false }, Modifier.weight(1f), color = AppColors.Red)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    porResolver?.let { (c, aprobar) ->
+        var comentario by remember(c.id, aprobar) { mutableStateOf("") }
+        DialogoConfirmacion(
+            titulo = if (aprobar) "¿Autorizar el cambio de domicilio?" else "¿Rechazar el cambio de domicilio?",
+            texto = if (aprobar) "El domicilio de ${c.username} pasará de «${c.calleActual}» a «${c.calleNueva}». Sus próximas pipas irán ahí."
+            else "${c.username} conservará su domicilio actual («${c.calleActual}»). Se le avisará.",
+            confirmar = if (aprobar) "Sí, autorizar" else "Sí, rechazar",
+            peligroso = !aprobar,
+            onCerrar = { porResolver = null },
+            onConfirmar = {
+                porResolver = null
+                scope.launch {
+                    when (val r = resolverCambioDomicilio(session.token, c.id, aprobar, comentario.ifBlank { null })) {
+                        is ApiResult.Ok -> aviso = AvisoPantalla(if (aprobar) "Domicilio de ${c.username} actualizado" else "Cambio rechazado; el domicilio no cambió", AppColors.Green)
+                        ApiResult.SesionVencida -> onSessionExpired()
+                        else -> aviso = AvisoPantalla(r.mensajeDeError() ?: "No se pudo guardar", AppColors.Red)
+                    }
+                    local++
+                    onCambio()
+                }
+            }
+        ) {
+            OutlinedTextField(
+                value = comentario, onValueChange = { comentario = it.take(200) }, singleLine = true,
+                label = { Text("Comentario (opcional)") }, shape = RoundedCornerShape(14.dp),
+                colors = authFieldColors(), modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}

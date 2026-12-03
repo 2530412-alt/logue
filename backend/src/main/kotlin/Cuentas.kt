@@ -223,7 +223,8 @@ fun Route.cuentasPublicas(
                 nombre = nombre,
                 telefono = telefono,
                 calle = calle,
-                colonia = colonia,
+                // Punto 13: el ciudadano no elige colonia; se le asigna la autorizada
+                colonia = COLONIA_AUTORIZADA,
                 estado = EstadoCuenta.EN_REVISION,
                 correo = correo
             )
@@ -342,6 +343,13 @@ fun Route.cuentasAutenticadas(users: UserRepository, avisos: Avisos? = null, ges
             call.respond(HttpStatusCode.NotFound)
             return@patch
         }
+        // Punto 13: el domicilio del ciudadano queda bloqueado una vez registrado; para cambiarlo pide
+        // autorización al delegado (POST /usuarios/yo/cambio-domicilio). La colonia la asigna el sistema.
+        val esCiudadano = actual.role == Roles.CIUDADANO
+        if (esCiudadano && calle != null && actual.calle.isNotBlank() && !calle.equals(actual.calle, ignoreCase = true)) {
+            call.respond(HttpStatusCode.Conflict, "Tu domicilio está bloqueado. Para cambiarlo usa «Solicitar cambio de domicilio» y el delegado lo autorizará")
+            return@patch
+        }
         if (telefono != null && telefono != actual.telefono) {
             val otro = users.findByPhone(telefono)
             if (otro != null && !otro.username.equals(actual.username, ignoreCase = true)) {
@@ -361,7 +369,7 @@ fun Route.cuentasAutenticadas(users: UserRepository, avisos: Avisos? = null, ges
             nombre = nombre ?: actual.nombre,
             telefono = telefono ?: actual.telefono,
             calle = calle ?: actual.calle,
-            colonia = colonia ?: actual.colonia,
+            colonia = if (esCiudadano) COLONIA_AUTORIZADA else colonia ?: actual.colonia,
             // Un correo nuevo hay que volver a verificarlo (POST /usuarios/yo/correo/codigo)
             correo = if (cambiaCorreo) correo!! else actual.correo,
             correoVerificado = if (cambiaCorreo) false else actual.correoVerificado

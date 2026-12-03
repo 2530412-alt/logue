@@ -36,7 +36,8 @@ fun RegisterScreen(onBack: () -> Unit) {
     var emailVerified by rememberSaveable { mutableStateOf(false) }
     var emailMessage by remember { mutableStateOf<String?>(null) }
     var street by rememberSaveable { mutableStateOf("") }
-    var neighborhood by rememberSaveable { mutableStateOf("") }
+    // Punto 13: la colonia no se elige, el sistema asigna la autorizada
+    val neighborhood = COLONIA_AUTORIZADA
     // La foto se queda en remember: varios MB no caben en el estado que Android guarda al girar la pantalla
     var receiptPhoto by remember { mutableStateOf<ByteArray?>(null) }
     var showCamera by remember { mutableStateOf(false) }
@@ -157,12 +158,7 @@ fun RegisterScreen(onBack: () -> Unit) {
             // La calle se elige de la lista de Las Camelinas; solo se escribe el número
             CampoCalle(street, { street = it })
             Spacer(Modifier.height(12.dp))
-            AquaGoTextField(
-                value = neighborhood,
-                onValueChange = { neighborhood = it },
-                label = "Colonia o localidad",
-                capitalization = KeyboardCapitalization.Words
-            )
+            InfoRow(Icono.MAPA, "Colonia: $neighborhood (asignada, no se puede cambiar)")
         }
         Spacer(Modifier.height(14.dp))
 

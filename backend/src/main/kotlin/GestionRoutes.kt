@@ -106,6 +106,38 @@ fun Route.gestionRoutes(gestion: Gestion) {
         }
     }
 
+    // ---------------- Punto 13: cambio de domicilio con autorización ----------------
+    // POST /usuarios/yo/cambio-domicilio {calleNueva, motivo} -> 201 (PENDIENTE) | 400 | 409 ya hay una pendiente
+    post("/usuarios/yo/cambio-domicilio") {
+        if (!call.requireRole(Roles.CIUDADANO)) return@post
+        val req = call.cuerpo<PeticionCambioDomicilio>() ?: return@post
+        try {
+            call.respond(HttpStatusCode.Created, gestion.solicitarCambioDomicilio(call.session.username, req))
+        } catch (ex: IllegalStateException) {
+            val msg = ex.message.orEmpty()
+            call.respond(if (msg.contains("pendiente")) HttpStatusCode.Conflict else HttpStatusCode.BadRequest, msg)
+        }
+    }
+    get("/usuarios/yo/cambio-domicilio") {
+        if (!call.requireRole(Roles.CIUDADANO)) return@get
+        call.respond(gestion.cambiosDomicilioDe(call.session.username))
+    }
+    // GET /cambios-domicilio?estado=PENDIENTE -> el delegado ve el domicilio actual y el nuevo
+    get("/cambios-domicilio") {
+        if (!call.requireRole(Roles.ADMIN)) return@get
+        call.respond(gestion.listaCambiosDomicilio(call.request.queryParameters["estado"]?.trim()?.uppercase()?.takeIf { it.isNotEmpty() }))
+    }
+    // POST /cambios-domicilio/{id}/resolver {aprobar, comentario?}
+    post("/cambios-domicilio/{id}/resolver") {
+        if (!call.requireRole(Roles.ADMIN)) return@post
+        val req = call.cuerpo<ResolucionCambioDomicilio>() ?: return@post
+        try {
+            call.respond(gestion.resolverCambioDomicilio(call.parameters["id"].orEmpty(), req, call.session.username))
+        } catch (ex: IllegalStateException) {
+            call.respond(HttpStatusCode.Conflict, ex.message ?: "No se pudo resolver")
+        }
+    }
+
     // ---------------- Fase 9: bitácora ----------------
     // GET /bitacora?entidad=SOLICITUD&usuario=admin&limite=200
     get("/bitacora") {

@@ -217,6 +217,37 @@ data class Tablero(
     val ultimoRespaldo: InfoRespaldo?
 )
 
+/**
+ * Punto 13: el ciudadano pide cambiar su domicilio; el delegado lo autoriza o lo rechaza.
+ * El domicilio de la cuenta no se toca hasta que se aprueba.
+ */
+@Serializable
+data class CambioDomicilio(
+    val id: String,
+    val username: String,
+    val nombre: String = "",
+    val calleActual: String,
+    val coloniaActual: String,
+    val calleNueva: String,
+    val coloniaNueva: String,
+    val motivo: String,
+    /** PENDIENTE, APROBADO o RECHAZADO. */
+    val estado: String = "PENDIENTE",
+    val creadoEn: String,
+    val resueltoEn: String? = null,
+    val resueltoPor: String? = null,
+    val comentario: String? = null
+)
+
+@Serializable
+data class PeticionCambioDomicilio(val calleNueva: String, val motivo: String)
+
+@Serializable
+data class ResolucionCambioDomicilio(val aprobar: Boolean, val comentario: String? = null)
+
+/** La única colonia autorizada: el ciudadano no la elige, se le asigna. */
+const val COLONIA_AUTORIZADA = "Las Camelinas"
+
 /** Datos de la portada (públicos, sin nombres ni datos personales). */
 @Serializable
 data class ResumenPublico(val litrosMes: Int, val entregasMes: Int, val mes: String, val calles: Int)
@@ -304,6 +335,7 @@ class Gestion(
     val papelera = ColeccionJson(File(dir, "papelera.json"), ElementoPapelera.serializer())
     val notificaciones = ColeccionJson(File(dir, "notificaciones.json"), Notificacion.serializer(), maximo = 3_000)
     val respaldos = ColeccionJson(File(dir, "respaldos.json"), InfoRespaldo.serializer())
+    val cambiosDomicilio = ColeccionJson(File(dir, "cambios_domicilio.json"), CambioDomicilio.serializer())
     private val carpetaRespaldos = File(dir, "respaldos")
 
     /** Umbrales del semáforo del mapa (variables de entorno UMBRAL_VERDE y UMBRAL_AMARILLO, en %). */
@@ -772,9 +804,7 @@ class Gestion(
     private fun activarSiCorresponde(username: String, pago: PagoPredial) {
         val u = users.find(username) ?: return
         if (u.role != Roles.CIUDADANO || u.estado != EstadoCuenta.EN_REVISION) return
-        val calle = nombreDeCalle(u.calle)?.let { claveCalle(it) }
-        val oficiales = Calles.catalogo().map { claveCalle(it.nombre) }.toSet()
-        if (calle == null || calle !in oficiales) {
+        if (!calleDeLaColonia(u.calle)) {
             avisar(PARA_DELEGADO, "Cuenta por revisar", "${u.nombre.ifBlank { u.username }} pagó su predial ${pago.anioPagado}, pero su calle («${u.calle}») no está en la lista de Las Camelinas.", "CUENTA")
             return
         }
@@ -818,6 +848,78 @@ class Gestion(
             avisar(pago.username, "Tu comprobante fue rechazado", "${nuevo.motivo}. Sube una foto clara de tu recibo de predial.", "PAGO")
         }
         return nuevo
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    //  Punto 13 — Cambio de domicilio con autorización del delegado
+    // ---------------------------------------------------------------------------------------------
+
+    /** El ciudadano pide el cambio. Su domicilio actual NO cambia hasta que el delegado lo apruebe. */
+    fun solicitarCambioDomicilio(username: String, peticion: PeticionCambioDomicilio): CambioDomicilio {
+        val u = users.find(username) ?: error("La cuenta no existe")
+        check(u.role == Roles.CIUDADANO) { "Solo los ciudadanos registran domicilio" }
+        val calleNueva = peticion.calleNueva.trim().replace(Regex("\\s+"), " ")
+        val motivo = peticion.motivo.trim()
+        check(calleNueva.isNotEmpty() && calleNueva.length <= 120) { "Elige la calle nueva y escribe el número" }
+        check(calleDeLaColonia(calleNueva)) { "La calle nueva debe ser de la lista de $COLONIA_AUTORIZADA" }
+        check(nombreDeCalle(calleNueva) != null && calleNueva.any { it.isDigit() } || calleNueva.contains("s/n", ignoreCase = true)) { "Escribe el número de la casa (o s/n)" }
+        check(motivo.length in 5..300) { "Explica el motivo del cambio (de 5 a 300 letras)" }
+        check(!calleNueva.equals(u.calle.trim(), ignoreCase = true)) { "Ese ya es tu domicilio" }
+        check(cambiosDomicilio.todos().none { it.username.equals(u.username, true) && it.estado == "PENDIENTE" }) {
+            "Ya tienes una solicitud de cambio pendiente; espera la respuesta del delegado"
+        }
+        val cambio = CambioDomicilio(
+            id = nuevoId(), username = u.username, nombre = u.nombre,
+            calleActual = u.calle, coloniaActual = u.colonia,
+            calleNueva = calleNueva, coloniaNueva = COLONIA_AUTORIZADA,
+            motivo = motivo, creadoEn = ahora().toString()
+        )
+        cambiosDomicilio.agregar(cambio)
+        registrar(u.username, "SOLICITAR_CAMBIO_DOMICILIO", "USUARIO", u.username, "Motivo: $motivo", "${u.calle}, ${u.colonia}", "$calleNueva, $COLONIA_AUTORIZADA (pendiente)")
+        avisar(PARA_DELEGADO, "Cambio de domicilio por autorizar", "${u.nombre.ifBlank { u.username }} pide cambiar de «${u.calle}» a «$calleNueva». Motivo: $motivo", "CUENTA")
+        return cambio
+    }
+
+    fun cambiosDomicilioDe(username: String): List<CambioDomicilio> =
+        cambiosDomicilio.todos().filter { it.username.equals(username, ignoreCase = true) }.sortedByDescending { it.creadoEn }
+
+    fun listaCambiosDomicilio(estado: String?): List<CambioDomicilio> =
+        cambiosDomicilio.todos().filter { estado == null || it.estado == estado }
+            .sortedWith(compareBy<CambioDomicilio> { it.estado != "PENDIENTE" }.thenByDescending { it.creadoEn })
+
+    /** El delegado aprueba (se actualiza el domicilio y la colonia) o rechaza (no cambia nada). */
+    @Synchronized
+    fun resolverCambioDomicilio(id: String, resolucion: ResolucionCambioDomicilio, por: String): CambioDomicilio {
+        val cambio = cambiosDomicilio.todos().firstOrNull { it.id == id } ?: error("La solicitud no existe")
+        check(cambio.estado == "PENDIENTE") { "Esa solicitud ya se resolvió" }
+        val comentario = resolucion.comentario?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
+        val resuelto = cambio.copy(
+            estado = if (resolucion.aprobar) "APROBADO" else "RECHAZADO",
+            resueltoEn = ahora().toString(), resueltoPor = por, comentario = comentario
+        )
+        if (resolucion.aprobar) {
+            val u = users.find(cambio.username) ?: error("La cuenta ya no existe")
+            users.update(u.copy(calle = cambio.calleNueva, colonia = cambio.coloniaNueva))
+            registrar(por, "AUTORIZAR_CAMBIO_DOMICILIO", "USUARIO", u.username, "Autorizado por $por${comentario?.let { " · $it" } ?: ""}",
+                "${u.calle}, ${u.colonia}", "${cambio.calleNueva}, ${cambio.coloniaNueva}")
+            avisar(u.username, "Tu cambio de domicilio fue autorizado", "Tu domicilio ahora es ${cambio.calleNueva}, ${cambio.coloniaNueva}.", "CUENTA")
+        } else {
+            registrar(por, "RECHAZAR_CAMBIO_DOMICILIO", "USUARIO", cambio.username, "Rechazado por $por${comentario?.let { " · $it" } ?: ""}",
+                "${cambio.calleActual}, ${cambio.coloniaActual}", "Sin cambios (pedía ${cambio.calleNueva})")
+            avisar(cambio.username, "Tu cambio de domicilio no fue autorizado", comentario ?: "Tu domicilio sigue siendo ${cambio.calleActual}.", "CUENTA")
+        }
+        cambiosDomicilio.cambiar { lista ->
+            val i = lista.indexOfFirst { it.id == id }
+            if (i >= 0) lista[i] = resuelto
+        }
+        return resuelto
+    }
+
+    /** `true` si el domicilio es de una calle de la lista oficial ("Calle Gardenia 12" o "Calle Gardenia S/N"). */
+    fun calleDeLaColonia(domicilio: String): Boolean {
+        val limpio = domicilio.replace(Regex("(?i)\\s*(s\\s*/\\s*n|sin\\s+n[uú]mero)\\s*$"), "")
+        val clave = nombreDeCalle(limpio)?.let { claveCalle(it) } ?: return false
+        return Calles.catalogo().any { claveCalle(it.nombre) == clave }
     }
 
     private fun ultimoAnioPagado(username: String): Int? =
@@ -942,6 +1044,8 @@ class Gestion(
         val alertas = buildList {
             if (sinRepartidor > 0) add(Alerta("$sinRepartidor solicitud(es) para los próximos 2 días aún no tienen repartidor", "ROJO"))
             if (enRevision > 0) add(Alerta("$enRevision cuenta(s) esperan que revises su comprobante", "AMARILLO"))
+            val domicilios = cambiosDomicilio.todos().count { it.estado == "PENDIENTE" }
+            if (domicilios > 0) add(Alerta("$domicilios cambio(s) de domicilio esperan tu autorización (sección Domicilios)", "AMARILLO"))
             val pagosPorRevisar = pagos.listAll().count { it.estado == EstadoPago.EN_REVISION }
             if (pagosPorRevisar > 0) add(Alerta("$pagosPorRevisar comprobante(s) de predial no se pudieron validar solos: revísalos en Comprobantes", "AMARILLO"))
             est.calles.filter { it.pendientes >= 3 }.sortedByDescending { it.pendientes }.take(2).forEach {

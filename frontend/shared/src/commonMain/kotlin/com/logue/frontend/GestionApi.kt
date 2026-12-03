@@ -164,6 +164,33 @@ data class ResumenPublico(val litrosMes: Int = 0, val entregasMes: Int = 0, val 
 @Serializable
 data class NuevaCalle(val nombre: String)
 
+/** Punto 13: solicitud de cambio de domicilio (la autoriza el delegado). */
+@Serializable
+data class CambioDomicilio(
+    val id: String,
+    val username: String,
+    val nombre: String = "",
+    val calleActual: String,
+    val coloniaActual: String = "",
+    val calleNueva: String,
+    val coloniaNueva: String = "",
+    val motivo: String,
+    val estado: String = "PENDIENTE",
+    val creadoEn: String,
+    val resueltoEn: String? = null,
+    val resueltoPor: String? = null,
+    val comentario: String? = null
+)
+
+@Serializable
+data class PeticionCambioDomicilio(val calleNueva: String, val motivo: String)
+
+@Serializable
+data class ResolucionCambioDomicilio(val aprobar: Boolean, val comentario: String? = null)
+
+/** La colonia que el sistema asigna a los ciudadanos (no se elige). */
+const val COLONIA_AUTORIZADA = "Las Camelinas"
+
 object ModoRestauracion {
     const val FALTANTES = "FALTANTES"
     const val FALTANTES_Y_MODIFICADOS = "FALTANTES_Y_MODIFICADOS"
@@ -236,6 +263,17 @@ suspend fun marcarAvisosLeidos(token: String): ApiResult<Unit> = peticion(
 )
 
 suspend fun crearRespaldo(token: String): ApiResult<InfoRespaldo> = enviar(token, "/respaldos")
+
+// ---- Punto 13: cambio de domicilio ----
+suspend fun pedirCambioDomicilio(token: String, calleNueva: String, motivo: String): ApiResult<CambioDomicilio> =
+    enviarJson(token, "/usuarios/yo/cambio-domicilio", PeticionCambioDomicilio(calleNueva, motivo))
+
+suspend fun misCambiosDomicilio(token: String): ApiResult<List<CambioDomicilio>> = obtener(token, "/usuarios/yo/cambio-domicilio")
+
+suspend fun listarCambiosDomicilio(token: String): ApiResult<List<CambioDomicilio>> = obtener(token, "/cambios-domicilio")
+
+suspend fun resolverCambioDomicilio(token: String, id: String, aprobar: Boolean, comentario: String?): ApiResult<CambioDomicilio> =
+    enviarJson(token, "/cambios-domicilio/$id/resolver", ResolucionCambioDomicilio(aprobar, comentario))
 
 // ---- Fase 5: pago predial ----
 suspend fun obtenerEstadoPredial(token: String): ApiResult<EstadoPredial> = obtener(token, "/pagos-prediales/estado")

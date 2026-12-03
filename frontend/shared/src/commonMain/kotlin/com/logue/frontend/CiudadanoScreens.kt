@@ -368,7 +368,8 @@ fun PedirPipaScreen(
     var dia by remember { mutableStateOf<String?>(null) }
     var hora by remember { mutableStateOf<String?>(null) }
     var domicilio by remember { mutableStateOf(perfil?.calle.orEmpty()) }
-    var colonia by remember { mutableStateOf(perfil?.colonia?.ifBlank { null } ?: "Las Camelinas") }
+    val colonia = perfil?.colonia?.ifBlank { null } ?: COLONIA_AUTORIZADA
+    val domicilioBloqueado = perfil?.calle?.isNotBlank() == true
     var referencia by remember { mutableStateOf("") }
     var notas by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -460,9 +461,18 @@ fun PedirPipaScreen(
             }
             Paso(3, "¿Dónde la dejamos?") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    // La calle se elige de la lista de Las Camelinas; solo se escribe el número
-                    CampoCalle(domicilio, { domicilio = it; error = null })
-                    AquaGoTextField(colonia, { colonia = it }, "Colonia", capitalization = KeyboardCapitalization.Words)
+                    if (domicilioBloqueado) {
+                        // Punto 13: la pipa va a tu domicilio registrado; se cambia desde «Mi perfil» con autorización
+                        InfoRow(Icono.UBICACION, "$domicilio, $colonia", fuerte = true)
+                        Text(
+                            "Es tu domicilio registrado. Para cambiarlo ve a Mi perfil › Solicitar cambio de domicilio.",
+                            color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall
+                        )
+                    } else {
+                        // La calle se elige de la lista de Las Camelinas; solo se escribe el número
+                        CampoCalle(domicilio, { domicilio = it; error = null })
+                        InfoRow(Icono.MAPA, "Colonia: $colonia")
+                    }
                     AquaGoTextField(referencia, { referencia = it }, "Referencia (opcional)", capitalization = KeyboardCapitalization.Sentences, supportingText = "Ejemplo: portón verde, junto a la tienda")
                     AquaGoTextField(notas, { notas = it }, "Notas para el repartidor (opcional)", capitalization = KeyboardCapitalization.Sentences)
                 }

@@ -236,20 +236,22 @@ class CuentasTest {
     }
 
     @Test
-    fun `se pueden editar el nombre el telefono y el domicilio`() = testApplication {
+    fun `se editan nombre y telefono, el domicilio se captura una vez y la colonia es la asignada`() = testApplication {
         setupAquaGo(users = usuariosConMaria())
         val token = tokenOf("vecino")
         val res = json(
             "/usuarios/yo",
-            """{"nombre":"Vecino Uno","telefono":"7715550000","calle":"Av. Juárez 5","colonia":"Centro"}""",
+            """{"nombre":"Vecino Uno","telefono":"7715550000","calle":"Calle Gardenia 5","colonia":"Centro"}""",
             token, HttpMethod.Patch
         )
         assertEquals(HttpStatusCode.OK, res.status)
         val perfil = Json.decodeFromString<Perfil>(client.get("/usuarios/yo") { bearerAuth(token) }.bodyAsText())
         assertEquals("Vecino Uno", perfil.nombre)
         assertEquals("7715550000", perfil.telefono)
-        assertEquals("Av. Juárez 5", perfil.calle)
-        assertEquals("Centro", perfil.colonia)
+        assertEquals("Calle Gardenia 5", perfil.calle)
+        assertEquals(COLONIA_AUTORIZADA, perfil.colonia, "la colonia no se elige")
+        // Punto 13: ya registrado, el domicilio no se cambia directo
+        assertEquals(HttpStatusCode.Conflict, json("/usuarios/yo", """{"calle":"Calle Azalea 1"}""", token, HttpMethod.Patch).status)
     }
 
     @Test
@@ -261,7 +263,7 @@ class CuentasTest {
         val perfil = Json.decodeFromString<Perfil>(client.get("/usuarios/yo") { bearerAuth(token) }.bodyAsText())
         assertEquals("Vecino Uno", perfil.nombre)
         assertEquals("7715550000", perfil.telefono)
-        assertEquals("Reforma", perfil.colonia)
+        assertEquals(COLONIA_AUTORIZADA, perfil.colonia, "el ciudadano no puede cambiar su colonia")
     }
 
     @Test
