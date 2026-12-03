@@ -93,13 +93,30 @@ fun PagoPredialScreen(session: LoginResponse, onBack: () -> Unit, onSessionExpir
             subtitle = "Toma una foto de tu recibo de pago para registrarlo",
             onBack = onBack
         )
+        Text(
+            "Toma la foto con buena luz y que se lea la fecha del periodo pagado (por ejemplo «01/01/2026»): " +
+                "así tu pago se valida solo, sin esperar al delegado.",
+            color = AppColors.TextMuted,
+            style = MaterialTheme.typography.bodySmall
+        )
 
         val pago = saved
         if (pago != null) {
             AppCard {
-                Pill("Pago registrado", AppColors.Green)
-                Spacer(Modifier.height(10.dp))
-                Text("Tu foto se guardó correctamente.", fontWeight = FontWeight.SemiBold)
+                // Fase 5: el servidor ya leyó el recibo
+                when (pago.estado) {
+                    EstadoPago.APROBADO -> {
+                        Pill("Pago validado", AppColors.Green)
+                        Spacer(Modifier.height(10.dp))
+                        Text("¡Listo! Se leyó tu recibo: predial ${pago.anioPagado} pagado.", fontWeight = FontWeight.SemiBold)
+                    }
+                    else -> {
+                        Pill("En revisión", AppColors.Yellow)
+                        Spacer(Modifier.height(10.dp))
+                        Text("Tu foto se guardó. El delegado la revisará.", fontWeight = FontWeight.SemiBold)
+                        pago.motivo?.let { Text(it, color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
                 if (pago.folio.isNotBlank()) {
                     Text("Folio: ${pago.folio}", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
                 }

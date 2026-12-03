@@ -61,12 +61,15 @@ fun CiudadanoScreen(
     var trabajando by remember { mutableStateOf(false) }
     var nombre by remember { mutableStateOf(Offline.perfilGuardado(session.username)?.nombre?.takeIf { it.isNotBlank() } ?: session.username) }
     var sinLeer by remember { mutableStateOf(0) }
+    var predial by remember { mutableStateOf<EstadoPredial?>(null) }
     var verHistorial by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // Avisos dentro de la app (Fase 10): la campana muestra cuántos faltan por leer
     LaunchedEffect(session.token, recarga) {
         (obtenerAvisos(session.token) as? ApiResult.Ok)?.valor?.let { lista -> sinLeer = lista.count { !it.leida } }
+        // Fase 5: situación del predial (al corriente o años de adeudo)
+        (obtenerEstadoPredial(session.token) as? ApiResult.Ok)?.valor?.let { predial = it }
     }
     LaunchedEffect(avisoInicial) { if (avisoInicial != null) { aviso = avisoInicial; onAvisoVisto() } }
     LaunchedEffect(session.token) {
@@ -111,6 +114,22 @@ fun CiudadanoScreen(
 
         Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             BotonDestacado("Pedir pipa", "Solicita agua en 3 pasos, aun sin señal", Icono.GOTA, onPedirPipa)
+            predial?.let { e ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                        .background(if (e.alCorriente) AppColors.VerdeFondo else AppColors.AmbarFondo)
+                        .clickable { if (e.alCorriente) onHistorialPagos() else onPagoPredial() }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppIcon(Icono.RECIBO, if (e.alCorriente) AppColors.Green else AppColors.Yellow, 20.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(textoPredial(e), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
+                        if (!e.alCorriente) Text("Toca para subir tu recibo ${e.anioActual}", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
 
             aviso?.let { AvisoAccion(it.texto, it.color) { aviso = null } }
             if (datos != null) AvisoSinConexion(datos.desdeCopia, datos.pendientes) { recarga++ }

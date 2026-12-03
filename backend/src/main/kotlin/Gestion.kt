@@ -287,7 +287,9 @@ class Gestion(
     private val solicitudes: SolicitudStore,
     private val pagos: PagoStore,
     private val clock: Clock = Clock.systemUTC(),
-    env: Map<String, String> = System.getenv()
+    env: Map<String, String> = System.getenv(),
+    /** OCR de los recibos de predial (Fase 5). */
+    private val lector: LectorRecibos = LectorTesseract()
 ) {
     private val log = LoggerFactory.getLogger("Gestion")
 
@@ -715,7 +717,104 @@ class Gestion(
         if (ultimo == null || ultimo.fecha < hace24h) crearRespaldo("AUTOMATICO", "sistema")
         purgarRespaldos()
         purgarPapelera()
+        // Comprobantes subidos antes de la Fase 5 (nunca leídos): se intenta validarlos solos, de 20 en 20
+        pagos.listAll().filter { it.estado == EstadoPago.EN_REVISION && it.revisadoPor == null && it.textoLeido == null && it.motivo == null }
+            .take(20)
+            .forEach { p -> pagos.photo(p.id)?.let { (_, foto) -> revisarRecibo(p, foto.readBytes()) } }
     }
+
+    // ---------------------------------------------------------------------------------------------
+    //  Fase 5 — Pago predial: validación automática y situación de cada ciudadano
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Lee el recibo y decide: si trae «01/01/AAAA» de un año que no es futuro, lo aprueba solo;
+     * si no, lo deja EN_REVISION y avisa al delegado. Devuelve el pago ya actualizado.
+     */
+    fun revisarRecibo(pago: PagoPredial, foto: ByteArray): PagoPredial {
+        val texto = try { lector.leerTexto(foto, pago.tipo) } catch (e: Exception) { null }
+        val analisis = analizarRecibo(texto, hoy().year)
+        val momento = ahora().toString()
+        val nuevo = if (analisis.anio != null) {
+            pago.copy(
+                estado = EstadoPago.APROBADO, anioPagado = analisis.anio, motivo = analisis.motivo,
+                textoLeido = texto?.take(2_000), revisadoPor = "sistema", revisadoEn = momento
+            )
+        } else {
+            pago.copy(estado = EstadoPago.EN_REVISION, motivo = analisis.motivo, textoLeido = texto?.take(2_000) ?: "")
+        }
+        pagos.actualizar(nuevo)
+        if (nuevo.estado == EstadoPago.APROBADO) {
+            val adeudo = aniosDeAdeudo(ultimoAnioPagado(pago.username), hoy().year) ?: 0
+            registrar("sistema", "VALIDAR_PAGO", "PAGO", pago.id, "Predial ${nuevo.anioPagado} de ${pago.username}: ${analisis.motivo}", EstadoPago.EN_REVISION, EstadoPago.APROBADO)
+            avisar(
+                pago.username, "Tu pago predial ${nuevo.anioPagado} fue validado",
+                if (adeudo == 0) "Se leyó tu recibo y quedó aprobado. Estás al corriente." else "Se leyó tu recibo y quedó aprobado, pero aún debes $adeudo año(s) de predial.",
+                "PAGO"
+            )
+        } else {
+            registrar("sistema", "VALIDAR_PAGO", "PAGO", pago.id, "No se validó solo: ${analisis.motivo}", resultado = EstadoPago.EN_REVISION)
+            avisar(pago.username, "Recibimos tu comprobante", "No pudimos leer la fecha de tu recibo; el delegado lo revisará.", "PAGO")
+            avisar(PARA_DELEGADO, "Comprobante por revisar", "El recibo de ${pago.username} no se pudo validar solo (${analisis.motivo}).", "PAGO")
+        }
+        return nuevo
+    }
+
+    /** El delegado aprueba (con el año que cubre) o rechaza un comprobante. */
+    fun revisarManual(id: String, revision: RevisionPago, por: String): PagoPredial {
+        val (pago, _) = pagos.photo(id) ?: error("El comprobante no existe")
+        val estado = revision.estado.trim().uppercase()
+        check(estado in setOf(EstadoPago.APROBADO, EstadoPago.RECHAZADO)) { "Elige aprobar o rechazar" }
+        val anioActual = hoy().year
+        val anio = revision.anio
+        if (estado == EstadoPago.APROBADO) {
+            check(anio != null) { "Escribe qué año cubre el pago" }
+            check(anio <= anioActual) { "No se puede aprobar un año futuro ($anio)" }
+            check(anio >= anioActual - 30) { "El año no es válido" }
+        }
+        val nuevo = pago.copy(
+            estado = estado,
+            anioPagado = if (estado == EstadoPago.APROBADO) anio else pago.anioPagado,
+            motivo = revision.motivo?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
+                ?: if (estado == EstadoPago.APROBADO) "Aprobado por el delegado" else "Rechazado por el delegado",
+            revisadoPor = por,
+            revisadoEn = ahora().toString()
+        )
+        pagos.actualizar(nuevo)
+        registrar(por, if (estado == EstadoPago.APROBADO) "APROBAR_PAGO" else "RECHAZAR_PAGO", "PAGO", id, "Comprobante de ${pago.username}: ${nuevo.motivo}", pago.estado, estado)
+        if (estado == EstadoPago.APROBADO) {
+            avisar(pago.username, "Tu pago predial $anio fue aprobado", "El delegado revisó tu comprobante.", "PAGO")
+        } else {
+            avisar(pago.username, "Tu comprobante fue rechazado", "${nuevo.motivo}. Sube una foto clara de tu recibo de predial.", "PAGO")
+        }
+        return nuevo
+    }
+
+    private fun ultimoAnioPagado(username: String): Int? =
+        pagos.list(username).filter { it.estado == EstadoPago.APROBADO }.mapNotNull { it.anioPagado }.maxOrNull()
+
+    fun estadoPredial(username: String): EstadoPredial {
+        val u = users.find(username)
+        val anioActual = hoy().year
+        val propios = pagos.listAll().filter { claveUsuario(it.username) == claveUsuario(username) }
+        val ultimo = propios.filter { it.estado == EstadoPago.APROBADO }.mapNotNull { it.anioPagado }.maxOrNull()
+        val adeudo = aniosDeAdeudo(ultimo, anioActual)
+        return EstadoPredial(
+            username = u?.username ?: username,
+            nombre = u?.nombre.orEmpty(),
+            calle = u?.calle.orEmpty(),
+            anioActual = anioActual,
+            ultimoAnio = ultimo,
+            aniosAdeudo = adeudo,
+            alCorriente = adeudo == 0,
+            enRevision = propios.count { it.estado == EstadoPago.EN_REVISION }
+        )
+    }
+
+    /** Situación de todos los ciudadanos, primero los que más deben. */
+    fun adeudos(): List<EstadoPredial> =
+        users.all().filter { it.role == Roles.CIUDADANO }.map { estadoPredial(it.username) }
+            .sortedWith(compareByDescending<EstadoPredial> { it.aniosAdeudo ?: Int.MAX_VALUE }.thenBy { it.username })
 
     // ---------------------------------------------------------------------------------------------
     //  Fase 3 — Estadísticas por calle
@@ -732,7 +831,8 @@ class Gestion(
         fun claveDe(domicilio: String): String = nombreDeCalle(domicilio)?.let { claveCalle(it) }.orEmpty()
 
         val ciudadanos = users.all().filter { it.role == Roles.CIUDADANO && it.estado != EstadoCuenta.INACTIVA }
-        val pagosAnio = pagos.listAll().filter { it.fecha.startsWith("$anio") }
+        // Fase 5: al corriente = tiene APROBADO el predial de ese año
+        val pagosAnio = pagos.listAll().filter { it.estado == EstadoPago.APROBADO && it.anioPagado == anio }
         val conPago = pagosAnio.map { claveUsuario(it.username) }.toSet()
         val lista = solicitudes.all().filter { s -> (desde == null || s.dia >= desde) && (hasta == null || s.dia <= hasta) }
 
@@ -812,6 +912,8 @@ class Gestion(
         val alertas = buildList {
             if (sinRepartidor > 0) add(Alerta("$sinRepartidor solicitud(es) para los próximos 2 días aún no tienen repartidor", "ROJO"))
             if (enRevision > 0) add(Alerta("$enRevision cuenta(s) esperan que revises su comprobante", "AMARILLO"))
+            val pagosPorRevisar = pagos.listAll().count { it.estado == EstadoPago.EN_REVISION }
+            if (pagosPorRevisar > 0) add(Alerta("$pagosPorRevisar comprobante(s) de predial no se pudieron validar solos: revísalos en Comprobantes", "AMARILLO"))
             est.calles.filter { it.pendientes >= 3 }.sortedByDescending { it.pendientes }.take(2).forEach {
                 add(Alerta("Alta demanda en ${it.calle}: ${it.pendientes} pipas pendientes", "AMARILLO"))
             }
@@ -831,7 +933,7 @@ class Gestion(
             cuentasEnRevision = enRevision,
             solicitudesHoy = todas.count { it.dia == hoy.toString() && it.estado != EstadoSolicitud.CANCELADA },
             sinRepartidor = sinRepartidor,
-            pagosAnio = pagos.listAll().count { it.fecha.startsWith("${hoy.year}") },
+            pagosAnio = pagos.listAll().count { it.estado == EstadoPago.APROBADO && it.anioPagado == hoy.year },
             litrosMes = todas.filter { it.estado == EstadoSolicitud.ENTREGADA && it.dia.startsWith(mes) }.sumOf { it.litrosEntregados ?: it.capacidadLitros },
             enPapelera = enPapelera.size,
             avisosSinLeer = notificaciones.todos().count { it.para == PARA_DELEGADO && !it.leida },

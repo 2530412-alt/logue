@@ -95,6 +95,18 @@ class PagoStore(private val dir: File) {
         return pago
     }
 
+    /** Guarda el resultado de la revisión de un pago (automática o del delegado). */
+    @Synchronized
+    fun actualizar(pago: PagoPredial): Boolean {
+        val uuid = runCatching { UUID.fromString(pago.id).toString() }.getOrNull() ?: return false
+        val datos = File(dir, "$uuid.json")
+        if (!datos.isFile) return false
+        datos.writeText(json.encodeToString(PagoPredial.serializer(), pago))
+        BaseDatos.respaldar(datos)
+        TablasDb.guardarPago(pago)
+        return true
+    }
+
     /** Vuelve a poner un pago (papelera o respaldo). `false` si su foto ya no existe. */
     @Synchronized
     fun restaurar(pago: PagoPredial): Boolean {

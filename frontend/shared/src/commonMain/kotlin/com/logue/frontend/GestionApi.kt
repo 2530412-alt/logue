@@ -237,6 +237,14 @@ suspend fun marcarAvisosLeidos(token: String): ApiResult<Unit> = peticion(
 
 suspend fun crearRespaldo(token: String): ApiResult<InfoRespaldo> = enviar(token, "/respaldos")
 
+// ---- Fase 5: pago predial ----
+suspend fun obtenerEstadoPredial(token: String): ApiResult<EstadoPredial> = obtener(token, "/pagos-prediales/estado")
+
+suspend fun obtenerAdeudos(token: String): ApiResult<List<EstadoPredial>> = obtener(token, "/predial/adeudos")
+
+suspend fun revisarPago(token: String, id: String, revision: RevisionPago): ApiResult<PagoPredialResponse> =
+    enviarJson(token, "/pagos-prediales/$id/revision", revision)
+
 suspend fun restaurarRespaldo(token: String, id: String, categorias: List<String>, modo: String): ApiResult<ResultadoRestauracion> =
     enviarJson(token, "/respaldos/$id/restaurar", PeticionRestauracion(categorias, modo, confirmar = true))
 

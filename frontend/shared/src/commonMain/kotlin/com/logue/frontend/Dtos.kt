@@ -21,8 +21,45 @@ data class PagoPredialResponse(
     val folio: String,
     val fecha: String,
     val tipo: String,
-    val tamano: Long
+    val tamano: Long,
+    // Fase 5: el servidor lee el recibo y lo aprueba solo si encuentra «01/01/AAAA»
+    val estado: String = EstadoPago.EN_REVISION,
+    val anioPagado: Int? = null,
+    val motivo: String? = null,
+    val textoLeido: String? = null,
+    val revisadoPor: String? = null
 )
+
+/** Estados de un comprobante de predial (los mismos del servidor). */
+object EstadoPago {
+    const val EN_REVISION = "EN_REVISION"
+    const val APROBADO = "APROBADO"
+    const val RECHAZADO = "RECHAZADO"
+}
+
+/** Situación del predial de un ciudadano (`GET /pagos-prediales/estado`, `GET /predial/adeudos`). */
+@Serializable
+data class EstadoPredial(
+    val username: String,
+    val nombre: String = "",
+    val calle: String = "",
+    val anioActual: Int,
+    val ultimoAnio: Int? = null,
+    val aniosAdeudo: Int? = null,
+    val alCorriente: Boolean = false,
+    val enRevision: Int = 0
+)
+
+@Serializable
+data class RevisionPago(val estado: String, val anio: Int? = null, val motivo: String? = null)
+
+/** Texto corto de la situación: "Al corriente 2026", "Debe 2 años (último: 2024)"... */
+fun textoPredial(e: EstadoPredial): String = when {
+    e.alCorriente -> "Predial ${e.anioActual} pagado: estás al corriente"
+    e.ultimoAnio == null && e.enRevision > 0 -> "Tu comprobante está en revisión"
+    e.ultimoAnio == null -> "Sin pago de predial registrado"
+    else -> "Adeudo de ${e.aniosAdeudo} año(s) · último pagado: ${e.ultimoAnio}"
+}
 
 /** Respuesta de `POST /registro`: la cuenta queda en revisión hasta que el delegado valide el comprobante (USR-11). */
 @Serializable

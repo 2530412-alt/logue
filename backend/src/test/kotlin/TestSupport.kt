@@ -60,7 +60,9 @@ fun ApplicationTestBuilder.setupAquaGo(
     clock: Clock = MutableClock(),
     syncLog: SyncLog = SyncLog(),
     integraciones: Integraciones = Integraciones(correos = RecordingCorreos()),
-    gestionDir: java.io.File = Files.createTempDirectory("gestion-test").toFile()
+    gestionDir: java.io.File = Files.createTempDirectory("gestion-test").toFile(),
+    /** OCR de mentiras: por omisión "no se pudo leer" (las pruebas no dependen de tener Tesseract). */
+    lector: LectorRecibos = LectorRecibos { _, _ -> null }
 ): PagoStore {
     val store = PagoStore(Files.createTempDirectory("pagos-test").toFile())
     application {
@@ -77,7 +79,8 @@ fun ApplicationTestBuilder.setupAquaGo(
             clock = clock,
             syncLog = syncLog,
             integraciones = integraciones,
-            gestionDir = gestionDir
+            gestionDir = gestionDir,
+            lector = lector
         )
     }
     return store

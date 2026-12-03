@@ -237,6 +237,8 @@ fun Route.cuentasPublicas(
             }
             val pago = pagos.save(usuario, folio, tipo, foto)
             call.copiarARemoto(pagos, remote, pago.id)
+            // Fase 5: se intenta validar el recibo solo (OCR); si no, queda para el delegado
+            gestion?.let { g -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { g.revisarRecibo(pago, foto) } }
             gestion?.registrar(usuario, "REGISTRO", "USUARIO", usuario, "$nombre · $calle", despues = EstadoCuenta.EN_REVISION)
             gestion?.avisar(PARA_DELEGADO, "Nueva cuenta por revisar", "$nombre ($usuario) se registró en $calle y espera que revises su comprobante.", "CUENTA")
             call.respond(HttpStatusCode.Created, RegistroResponse(usuario, EstadoCuenta.EN_REVISION, pago.id))

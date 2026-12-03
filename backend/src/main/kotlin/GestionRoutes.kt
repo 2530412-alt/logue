@@ -82,6 +82,30 @@ fun Route.gestionRoutes(gestion: Gestion) {
         }
     }
 
+    // ---------------- Fase 5: pago predial ----------------
+    // GET /pagos-prediales/estado -> situación del predial (el ciudadano la suya; el delegado, ?username=)
+    get("/pagos-prediales/estado") {
+        if (!call.requireRole(Roles.CIUDADANO, Roles.ADMIN)) return@get
+        val me = call.session
+        val pedido = call.request.queryParameters["username"]?.trim()?.takeIf { it.isNotEmpty() }
+        call.respond(gestion.estadoPredial(if (me.role == Roles.ADMIN && pedido != null) pedido else me.username))
+    }
+    // GET /predial/adeudos -> todos los ciudadanos con su último año pagado y sus años de adeudo
+    get("/predial/adeudos") {
+        if (!call.requireRole(Roles.ADMIN)) return@get
+        call.respond(gestion.adeudos())
+    }
+    // POST /pagos-prediales/{id}/revision {estado: APROBADO|RECHAZADO, anio?, motivo?} -> el delegado decide
+    post("/pagos-prediales/{id}/revision") {
+        if (!call.requireRole(Roles.ADMIN)) return@post
+        val req = call.cuerpo<RevisionPago>() ?: return@post
+        try {
+            call.respond(gestion.revisarManual(call.parameters["id"].orEmpty(), req, call.session.username))
+        } catch (ex: IllegalStateException) {
+            call.respond(HttpStatusCode.BadRequest, ex.message ?: "No se pudo revisar")
+        }
+    }
+
     // ---------------- Fase 9: bitácora ----------------
     // GET /bitacora?entidad=SOLICITUD&usuario=admin&limite=200
     get("/bitacora") {

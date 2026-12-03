@@ -48,9 +48,13 @@ class GestionTest {
             )
         )
         val pagos = setupAquaGo(users = usuariosConCalle(), solicitudes = store)
-        pagos.save("ciudadano", "", "image/jpeg", jpegUnico())
+        val anio = java.time.LocalDate.now().year
+        val pago = pagos.save("ciudadano", "", "image/jpeg", jpegUnico())
+        pagos.actualizar(pago.copy(estado = EstadoPago.APROBADO, anioPagado = anio))
+        // Un comprobante sin aprobar no cuenta como "al corriente"
+        pagos.save("vecino", "", "image/jpeg", jpegUnico())
 
-        val res = client.get("/estadisticas?anio=${java.time.LocalDate.now().year}") { bearerAuth(tokenOf("admin")) }
+        val res = client.get("/estadisticas?anio=$anio") { bearerAuth(tokenOf("admin")) }
         assertEquals(HttpStatusCode.OK, res.status)
         val est = json.decodeFromString<Estadisticas>(res.bodyAsText())
         assertEquals(2, est.ciudadanos)

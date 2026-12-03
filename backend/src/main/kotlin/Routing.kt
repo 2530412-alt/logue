@@ -13,6 +13,7 @@ import io.ktor.server.routing.*
 import io.ktor.utils.io.toByteArray
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.lang.management.ManagementFactory
 import kotlin.coroutines.cancellation.CancellationException
@@ -204,12 +205,12 @@ fun Application.configureRouting(
                             // Fase 8: el mismo comprobante no se registra dos veces
                             call.respond(HttpStatusCode.Conflict, repetido)
                         } else {
-                            val pago = pagos.save(username, folio, tipo, foto)
-                            gestion.registrar(username, "CREAR", "PAGO", pago.id, "Comprobante de pago predial${folio.takeIf { it.isNotBlank() }?.let { " folio $it" } ?: ""}")
-                            gestion.avisar(username, "Recibimos tu comprobante", "El delegado revisará tu pago predial.", "PAGO")
-                            gestion.avisar(PARA_DELEGADO, "Comprobante por revisar", "$username subió un comprobante de pago predial.", "PAGO")
+                            val guardado = pagos.save(username, folio, tipo, foto)
+                            gestion.registrar(username, "CREAR", "PAGO", guardado.id, "Comprobante de pago predial${folio.takeIf { it.isNotBlank() }?.let { " folio $it" } ?: ""}")
                             // El disco local es la copia principal; la copia por SFTP se hace aparte
-                            call.copiarARemoto(pagos, remote, pago.id)
+                            call.copiarARemoto(pagos, remote, guardado.id)
+                            // Fase 5: se lee el recibo; si trae «01/01/AAAA» queda aprobado sin el delegado
+                            val pago = withContext(Dispatchers.IO) { gestion.revisarRecibo(guardado, foto) }
                             call.respond(HttpStatusCode.Created, pago)
                         }
                     }

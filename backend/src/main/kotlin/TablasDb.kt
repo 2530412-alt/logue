@@ -179,6 +179,8 @@ object TablasDb {
         // Versión 3: las calles oficiales (las que se eligen en la app) y su orden en la lista
         st.execute("ALTER TABLE calles ADD COLUMN IF NOT EXISTS oficial BOOLEAN NOT NULL DEFAULT FALSE")
         st.execute("ALTER TABLE calles ADD COLUMN IF NOT EXISTS orden INT NOT NULL DEFAULT 1000")
+        // Fase 5: año que cubre cada pago predial (el estado ya existía)
+        st.execute("ALTER TABLE pagos ADD COLUMN IF NOT EXISTS anio_pagado INT")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_usuario ON solicitudes (usuario_clave)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_dia ON solicitudes (dia)")
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_calle ON solicitudes (calle_id)")
@@ -458,9 +460,10 @@ object TablasDb {
     private fun guardarPago(c: Connection, p: PagoPredial) {
         c.prepareStatement(
             """
-            INSERT INTO pagos (id, usuario_clave, folio, fecha, tipo, tamano) VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO pagos (id, usuario_clave, folio, fecha, tipo, tamano, estado, anio_pagado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET usuario_clave = EXCLUDED.usuario_clave, folio = EXCLUDED.folio,
                 fecha = EXCLUDED.fecha, tipo = EXCLUDED.tipo, tamano = EXCLUDED.tamano,
+                estado = EXCLUDED.estado, anio_pagado = EXCLUDED.anio_pagado,
                 eliminado_en = NULL, eliminado_por = NULL
             """.trimIndent()
         ).use { ps ->
@@ -470,6 +473,8 @@ object TablasDb {
             ps.setString(4, p.fecha)
             ps.setString(5, p.tipo)
             ps.setLong(6, p.tamano)
+            ps.setString(7, p.estado)
+            ps.setIntONull(8, p.anioPagado)
             ps.executeUpdate()
         }
     }

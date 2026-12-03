@@ -116,5 +116,17 @@ data class PagoPredial(
     val folio: String,
     val fecha: String,
     val tipo: String,
-    val tamano: Long
+    val tamano: Long,
+    // --- Fase 5 (opcionales: los pagos guardados antes siguen sirviendo) ---
+    /** EN_REVISION, APROBADO o RECHAZADO (ver [EstadoPago]). */
+    val estado: String = EstadoPago.EN_REVISION,
+    /** Año que cubre el pago (el «01/01/AAAA» del recibo). */
+    val anioPagado: Int? = null,
+    /** Por qué quedó así (lo que encontró el OCR, o lo que escribió el delegado). */
+    val motivo: String? = null,
+    /** Texto que se leyó del recibo (recortado), para que el delegado vea qué entendió el sistema. */
+    val textoLeido: String? = null,
+    /** "sistema" si se validó solo, o el usuario del delegado que lo revisó. */
+    val revisadoPor: String? = null,
+    val revisadoEn: String? = null
 )
