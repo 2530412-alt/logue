@@ -31,6 +31,12 @@ val testUsers: List<User> by lazy {
 /** Los 3 primeros bytes de un JPEG real (FF D8 FF) seguidos de datos de relleno. */
 val testJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 1, 2, 3, 4, 5)
 
+/**
+ * Un JPEG distinto en cada llamada: desde la Fase 8 el servidor rechaza subir dos veces la misma foto,
+ * así que cada prueba que sube "otro" comprobante necesita bytes diferentes.
+ */
+fun jpegUnico(): ByteArray = testJpeg + java.util.UUID.randomUUID().toString().toByteArray()
+
 /** Reloj que las pruebas pueden adelantar (para el bloqueo por intentos). */
 class MutableClock(var now: Instant = Instant.parse("2026-11-04T12:00:00Z")) : Clock() {
     override fun getZone() = ZoneOffset.UTC
@@ -53,7 +59,8 @@ fun ApplicationTestBuilder.setupAquaGo(
     recovery: RecoveryCodes = RecoveryCodes(),
     clock: Clock = MutableClock(),
     syncLog: SyncLog = SyncLog(),
-    integraciones: Integraciones = Integraciones(correos = RecordingCorreos())
+    integraciones: Integraciones = Integraciones(correos = RecordingCorreos()),
+    gestionDir: java.io.File = Files.createTempDirectory("gestion-test").toFile()
 ): PagoStore {
     val store = PagoStore(Files.createTempDirectory("pagos-test").toFile())
     application {
@@ -69,7 +76,8 @@ fun ApplicationTestBuilder.setupAquaGo(
             solicitudes = solicitudes,
             clock = clock,
             syncLog = syncLog,
-            integraciones = integraciones
+            integraciones = integraciones,
+            gestionDir = gestionDir
         )
     }
     return store
@@ -95,7 +103,7 @@ suspend fun ApplicationTestBuilder.tokenOf(username: String): String {
 suspend fun ApplicationTestBuilder.subir(
     token: String?,
     folio: String = "",
-    foto: ByteArray? = testJpeg,
+    foto: ByteArray? = jpegUnico(),
     extraUsername: String? = null
 ) = client.submitFormWithBinaryData(
     url = "/pagos-prediales",
@@ -122,7 +130,7 @@ suspend fun ApplicationTestBuilder.registrar(
     usuario: String = "maria",
     contrasena: String = "secreto1",
     folio: String = "",
-    foto: ByteArray? = testJpeg,
+    foto: ByteArray? = jpegUnico(),
     correo: String? = null
 ) = client.submitFormWithBinaryData(
     url = "/registro",

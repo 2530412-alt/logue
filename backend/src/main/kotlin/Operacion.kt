@@ -171,6 +171,9 @@ class Resultado(val status: HttpStatusCode, val mensaje: String? = null, val sol
 
 private fun error(status: HttpStatusCode, mensaje: String) = Resultado(status, mensaje)
 
+/** Estados con los que una solicitud ya no cuenta como "activa" para la revisión de duplicados. */
+private val ESTADOS_FINALES_DUPLICADO = setOf(EstadoSolicitud.CANCELADA, EstadoSolicitud.ENTREGADA, EstadoSolicitud.NO_ENTREGADA)
+
 private val ID_VALIDO = Regex("^[A-Za-z0-9-]{1,64}$")
 
 class Operaciones(
@@ -232,6 +235,10 @@ class Operaciones(
         val hora = horaLeida.toString()
         if (hora !in HORARIOS_ENTREGA) {
             return error(HttpStatusCode.BadRequest, "Elige una hora entre ${HORARIOS_ENTREGA.first()} y ${HORARIOS_ENTREGA.last()} h")
+        }
+        // Fase 8: una sola pipa activa por ciudadano y por día (evita solicitudes repetidas)
+        if (solicitudes.of(username).any { it.dia == dia.toString() && it.estado !in ESTADOS_FINALES_DUPLICADO }) {
+            return error(HttpStatusCode.Conflict, "Ya tienes una pipa pedida para ese día. Si necesitas otra cantidad, cancela la anterior")
         }
         if (ocupante(dia.toString(), hora) != null) {
             return error(HttpStatusCode.Conflict, "Ese día y hora ya los apartó otro ciudadano. Elige otro horario")
@@ -427,9 +434,17 @@ fun Route.operacionRoutes(
     users: UserRepository,
     syncLog: SyncLog,
     clock: Clock = Clock.systemUTC(),
-    avisos: Avisos? = null
+    avisos: Avisos? = null,
+    gestion: Gestion? = null
 ) {
     val ops = Operaciones(solicitudes, users, clock)
+
+    /** Bitácora y avisos dentro de la app (Gestion.kt) cuando una solicitud se crea o cambia. */
+    fun registrarCambio(actor: Session, antes: Solicitud?, r: Resultado, accion: String) {
+        val despues = r.solicitud ?: return
+        if (!r.ok || despues == antes) return
+        gestion?.cambioSolicitud(actor, antes, despues, accion)
+    }
 
     /** Responde y, si el estatus cambió, avisa al ciudadano por correo (Correo.kt). */
     suspend fun ApplicationCall.responderYAvisar(r: Resultado, antes: String?) {
@@ -447,15 +462,19 @@ fun Route.operacionRoutes(
     post("/solicitudes") {
         if (!call.requireRole(Roles.CIUDADANO)) return@post
         val req = call.leer<NuevaSolicitud>() ?: return@post
-        call.responder(ops.crear(call.session.username, req))
+        val r = ops.crear(call.session.username, req)
+        if (r.status == HttpStatusCode.Created) registrarCambio(call.session, null, r, "CREAR")
+        call.responder(r)
     }
 
     // PATCH /solicitudes/{id}/cancelar -> 200 + Solicitud | 404 | 409 ya va en camino
     patch("/solicitudes/{id}/cancelar") {
         if (!call.requireRole(Roles.CIUDADANO, Roles.ADMIN)) return@patch
         val id = call.parameters["id"].orEmpty()
-        val antes = solicitudes.find(id)?.estado
-        call.responderYAvisar(ops.cancelar(call.session, id), antes)
+        val previa = solicitudes.find(id)
+        val r = ops.cancelar(call.session, id)
+        registrarCambio(call.session, previa, r, "CANCELAR")
+        call.responderYAvisar(r, previa?.estado)
     }
 
     // PATCH /solicitudes/{id}/asignar {repartidor, dia?, hora?, orden?} -> 200 + Solicitud (PROGRAMADA) | 400 | 404 | 409
@@ -463,14 +482,20 @@ fun Route.operacionRoutes(
         if (!call.requireRole(Roles.ADMIN)) return@patch
         val req = call.leer<Asignacion>() ?: return@patch
         val id = call.parameters["id"].orEmpty()
-        val antes = solicitudes.find(id)?.estado
-        call.responderYAvisar(ops.asignar(id, req), antes)
+        val previa = solicitudes.find(id)
+        val r = ops.asignar(id, req)
+        registrarCambio(call.session, previa, r, "ASIGNAR")
+        call.responderYAvisar(r, previa?.estado)
     }
 
     // PATCH /solicitudes/{id}/desasignar -> 200 + Solicitud (RECIBIDA) | 404 | 409 ya inició
     patch("/solicitudes/{id}/desasignar") {
         if (!call.requireRole(Roles.ADMIN)) return@patch
-        call.responder(ops.desasignar(call.parameters["id"].orEmpty()))
+        val id = call.parameters["id"].orEmpty()
+        val previa = solicitudes.find(id)
+        val r = ops.desasignar(id)
+        registrarCambio(call.session, previa, r, "DESASIGNAR")
+        call.responder(r)
     }
 
     // PATCH /entregas/{id} {estado, litrosEntregados?, observacion?, actualizadoEn?} -> 200 + Solicitud | 400 | 404 | 409
@@ -478,8 +503,10 @@ fun Route.operacionRoutes(
         if (!call.requireRole(Roles.OPERADOR)) return@patch
         val req = call.leer<CambioEntrega>() ?: return@patch
         val id = call.parameters["id"].orEmpty()
-        val antes = solicitudes.find(id)?.estado
-        call.responderYAvisar(ops.actualizarEntrega(call.session.username, id, req), antes)
+        val previa = solicitudes.find(id)
+        val r = ops.actualizarEntrega(call.session.username, id, req)
+        registrarCambio(call.session, previa, r, "ENTREGA")
+        call.responderYAvisar(r, previa?.estado)
     }
 
     // POST /sync {operaciones: [...]} -> 200 + {resultados, servidorEn}
@@ -496,9 +523,11 @@ fun Route.operacionRoutes(
             if (syncLog.contains(op.id)) {
                 ResultadoSync(op.id, true, "Ya se había aplicado")
             } else {
-                val antes = solicitudes.find(op.entidadId)?.estado
+                val previa = solicitudes.find(op.entidadId)
+                val antes = previa?.estado
                 val r = ops.aplicar(session, op)
                 syncLog.add(op.id)
+                registrarCambio(session, previa, r, "SYNC_${op.tipo}")
                 if (r.ok && r.solicitud != null && r.solicitud.estado != antes) avisos?.solicitudActualizada(r.solicitud)
                 ResultadoSync(op.id, r.ok, if (r.ok) null else r.mensaje)
             }
@@ -556,6 +585,7 @@ fun Route.operacionRoutes(
             call.respond(HttpStatusCode.Conflict, "Ese usuario ya existe, elige otro")
             return@post
         }
+        gestion?.registrar(call.session.username, "ALTA", "USUARIO", nuevo.username, "${nuevo.nombre} · ${nuevo.role}", despues = EstadoCuenta.ACTIVA)
         call.respond(HttpStatusCode.Created, nuevo.aPerfil())
     }
 }

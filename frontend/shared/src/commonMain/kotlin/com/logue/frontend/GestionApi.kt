@@ -1,0 +1,263 @@
+package com.logue.frontend
+
+import io.ktor.client.call.*
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.*
+import io.ktor.http.*
+import kotlinx.serialization.Serializable
+
+/*
+ * Llamadas de las fases 3, 6, 7, 9, 10 y 11 (backend: Gestion.kt y GestionRoutes.kt).
+ * Los modelos son los mismos del servidor; los campos que la app no usa se ignoran.
+ */
+
+@Serializable
+data class RegistroBitacora(
+    val id: String,
+    val fecha: String,
+    val usuario: String,
+    val operacion: String,
+    val entidad: String,
+    val entidadId: String,
+    val detalle: String,
+    val antes: String? = null,
+    val despues: String? = null,
+    val resultado: String = "OK"
+)
+
+@Serializable
+data class ElementoPapelera(
+    val id: String,
+    val tipo: String,
+    val registroId: String,
+    val resumen: String,
+    val eliminadoPor: String,
+    val eliminadoEn: String,
+    val expiraEn: String
+)
+
+@Serializable
+data class Notificacion(
+    val id: String,
+    val titulo: String,
+    val texto: String,
+    val tipo: String,
+    val fecha: String,
+    val leida: Boolean = false
+)
+
+@Serializable
+data class InfoRespaldo(
+    val id: String,
+    val fecha: String,
+    val tipo: String,
+    val estado: String,
+    val creadoPor: String = "",
+    val usuarios: Int = 0,
+    val solicitudes: Int = 0,
+    val pagos: Int = 0,
+    val bytes: Long = 0,
+    val huella: String = "",
+    val mensaje: String? = null,
+    val expiraEn: String = ""
+)
+
+@Serializable
+data class CambioCategoria(
+    val categoria: String,
+    val faltantes: Int,
+    val modificados: Int,
+    val iguales: Int,
+    val soloActuales: Int,
+    val ejemplos: List<String> = emptyList()
+)
+
+@Serializable
+data class VistaRestauracion(
+    val respaldo: InfoRespaldo,
+    val integridadOk: Boolean,
+    val modo: String,
+    val categorias: List<CambioCategoria>,
+    val advertencias: List<String> = emptyList()
+)
+
+@Serializable
+data class PeticionRestauracion(val categorias: List<String>, val modo: String, val confirmar: Boolean = true)
+
+@Serializable
+data class ResultadoRestauracion(
+    val restaurados: Int,
+    val actualizados: Int,
+    val aPapelera: Int,
+    val omitidos: Int,
+    val respaldoPrevio: String? = null,
+    val mensajes: List<String> = emptyList()
+)
+
+@Serializable
+data class PeticionRecuperar(val ids: List<String>)
+
+@Serializable
+data class ResultadoRecuperar(val recuperados: Int, val errores: List<String> = emptyList())
+
+@Serializable
+data class EstadisticasCalle(
+    val calle: String,
+    val oficial: Boolean = false,
+    val ciudadanos: Int = 0,
+    val alCorriente: Int = 0,
+    val sinPago: Int = 0,
+    val cumplimiento: Int? = null,
+    val solicitudes: Int = 0,
+    val pendientes: Int = 0,
+    val atendidas: Int = 0,
+    val noEntregadas: Int = 0,
+    val canceladas: Int = 0,
+    val litrosPedidos: Int = 0,
+    val litrosEntregados: Int = 0,
+    val pagosAnio: Int = 0,
+    val nivel: String = "SIN_DATOS",
+    val trazos: List<List<List<Double>>> = emptyList()
+)
+
+@Serializable
+data class Estadisticas(
+    val anio: Int,
+    val desde: String? = null,
+    val hasta: String? = null,
+    val umbralVerde: Int = 80,
+    val umbralAmarillo: Int = 50,
+    val ciudadanos: Int = 0,
+    val alCorriente: Int = 0,
+    val sinPago: Int = 0,
+    val cumplimiento: Int? = null,
+    val solicitudes: Int = 0,
+    val pendientes: Int = 0,
+    val atendidas: Int = 0,
+    val noEntregadas: Int = 0,
+    val canceladas: Int = 0,
+    val litrosEntregados: Int = 0,
+    val calles: List<EstadisticasCalle> = emptyList()
+)
+
+@Serializable
+data class Alerta(val texto: String, val nivel: String)
+
+@Serializable
+data class Tablero(
+    val estadisticas: Estadisticas,
+    val cuentasEnRevision: Int = 0,
+    val solicitudesHoy: Int = 0,
+    val sinRepartidor: Int = 0,
+    val pagosAnio: Int = 0,
+    val litrosMes: Int = 0,
+    val enPapelera: Int = 0,
+    val avisosSinLeer: Int = 0,
+    val alertas: List<Alerta> = emptyList(),
+    val ultimos: List<RegistroBitacora> = emptyList(),
+    val ultimoRespaldo: InfoRespaldo? = null
+)
+
+@Serializable
+data class ResumenPublico(val litrosMes: Int = 0, val entregasMes: Int = 0, val mes: String = "", val calles: Int = 0)
+
+@Serializable
+data class NuevaCalle(val nombre: String)
+
+object ModoRestauracion {
+    const val FALTANTES = "FALTANTES"
+    const val FALTANTES_Y_MODIFICADOS = "FALTANTES_Y_MODIFICADOS"
+    const val COMPLETA = "COMPLETA"
+}
+
+// ---------------------------------------------------------------------------------------------------
+//  Llamadas
+// ---------------------------------------------------------------------------------------------------
+
+private suspend inline fun <reified T> obtener(token: String, ruta: String, crossinline parametros: HttpRequestBuilder.() -> Unit = {}): ApiResult<T> = peticion(
+    hacer = {
+        client.get("$BASE_URL$ruta") {
+            bearerAuth(token)
+            parametros()
+            timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS }
+        }
+    },
+    leer = { it.body<T>() }
+)
+
+suspend fun obtenerTablero(token: String): ApiResult<Tablero> = obtener(token, "/tablero")
+
+suspend fun obtenerEstadisticas(token: String, desde: String? = null, hasta: String? = null): ApiResult<Estadisticas> =
+    obtener(token, "/estadisticas") {
+        if (desde != null) parameter("desde", desde)
+        if (hasta != null) parameter("hasta", hasta)
+    }
+
+suspend fun obtenerBitacora(token: String, entidad: String? = null): ApiResult<List<RegistroBitacora>> =
+    obtener(token, "/bitacora") { if (entidad != null) parameter("entidad", entidad) }
+
+suspend fun obtenerPapelera(token: String): ApiResult<List<ElementoPapelera>> = obtener(token, "/papelera")
+
+suspend fun obtenerRespaldos(token: String): ApiResult<List<InfoRespaldo>> = obtener(token, "/respaldos")
+
+suspend fun obtenerAvisos(token: String): ApiResult<List<Notificacion>> = obtener(token, "/notificaciones")
+
+suspend fun vistaPreviaRestauracion(token: String, id: String, categorias: List<String>, modo: String): ApiResult<VistaRestauracion> =
+    obtener(token, "/respaldos/$id/vista-previa") {
+        parameter("categorias", categorias.joinToString(","))
+        parameter("modo", modo)
+    }
+
+private suspend inline fun <reified T> enviar(token: String, ruta: String): ApiResult<T> = peticion(
+    hacer = {
+        client.post("$BASE_URL$ruta") {
+            bearerAuth(token)
+            timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS }
+        }
+    },
+    leer = { it.body<T>() }
+)
+
+private suspend inline fun <reified B, reified T> enviarJson(token: String, ruta: String, cuerpo: B): ApiResult<T> = peticion(
+    hacer = {
+        client.post("$BASE_URL$ruta") {
+            bearerAuth(token)
+            contentType(ContentType.Application.Json)
+            setBody(cuerpo)
+            timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS }
+        }
+    },
+    leer = { it.body<T>() }
+)
+
+suspend fun marcarAvisosLeidos(token: String): ApiResult<Unit> = peticion(
+    hacer = { client.post("$BASE_URL/notificaciones/leidas") { bearerAuth(token) } },
+    leer = { }
+)
+
+suspend fun crearRespaldo(token: String): ApiResult<InfoRespaldo> = enviar(token, "/respaldos")
+
+suspend fun restaurarRespaldo(token: String, id: String, categorias: List<String>, modo: String): ApiResult<ResultadoRestauracion> =
+    enviarJson(token, "/respaldos/$id/restaurar", PeticionRestauracion(categorias, modo, confirmar = true))
+
+suspend fun recuperarDePapelera(token: String, ids: List<String>): ApiResult<ResultadoRecuperar> =
+    enviarJson(token, "/papelera/recuperar", PeticionRecuperar(ids))
+
+suspend fun eliminarSolicitud(token: String, id: String): ApiResult<ElementoPapelera> = enviar(token, "/solicitudes/$id/eliminar")
+
+suspend fun eliminarUsuario(token: String, username: String): ApiResult<ElementoPapelera> =
+    enviar(token, "/usuarios/${username.encodeURLPathPart()}/eliminar")
+
+suspend fun eliminarPago(token: String, id: String): ApiResult<ElementoPapelera> = enviar(token, "/pagos-prediales/$id/eliminar")
+
+suspend fun agregarCalle(token: String, nombre: String): ApiResult<CalleCatalogo> = enviarJson(token, "/calles", NuevaCalle(nombre))
+
+/** Portada: público, sin sesión. `null` si no hay red. */
+suspend fun obtenerResumenPublico(): ResumenPublico? = try {
+    client.get("$BASE_URL/publico/resumen") { timeout { requestTimeoutMillis = ESPERA_SERVIDOR_DORMIDO_MS } }
+        .takeIf { it.status.isSuccess() }?.body<ResumenPublico>()
+} catch (e: kotlin.coroutines.cancellation.CancellationException) {
+    throw e
+} catch (e: Throwable) {
+    null
+}

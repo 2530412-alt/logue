@@ -14,7 +14,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.Json
 
 /** Pantallas que se ven antes de iniciar sesión. */
-enum class AuthScreen { LOGIN, REGISTER, RECOVER_PASSWORD }
+enum class AuthScreen { PORTADA, LOGIN, REGISTER, RECOVER_PASSWORD }
 
 /**
  * Guarda la sesión como texto JSON en el estado que Android conserva al girar el teléfono o
@@ -28,7 +28,7 @@ private val SessionSaver = Saver<LoginResponse?, String>(
 private val AuthScreenSaver = Saver<AuthScreen, String>(save = { it.name }, restore = { AuthScreen.valueOf(it) })
 
 /** Pantallas a las que se llega desde la pantalla principal de cada rol. */
-enum class SubScreen { HOME, PAGO_PREDIAL, PAGOS, PERFIL, PEDIR_PIPA }
+enum class SubScreen { HOME, PAGO_PREDIAL, PAGOS, PERFIL, PEDIR_PIPA, AVISOS }
 
 private val SubScreenSaver = Saver<SubScreen, String>(save = { it.name }, restore = { SubScreen.valueOf(it) })
 
@@ -49,7 +49,7 @@ fun App() {
         // La sesión también se guarda en el teléfono (Offline) para poder abrir la app sin señal;
         // se descarta sola cuando vence el token (12 h).
         var session by rememberSaveable(stateSaver = SessionSaver) { mutableStateOf(Offline.sesionGuardada()) }
-        var authScreen by rememberSaveable(stateSaver = AuthScreenSaver) { mutableStateOf(AuthScreen.LOGIN) }
+        var authScreen by rememberSaveable(stateSaver = AuthScreenSaver) { mutableStateOf(AuthScreen.PORTADA) }
         var sub by rememberSaveable(stateSaver = SubScreenSaver) { mutableStateOf(SubScreen.HOME) }
         var loginMessage by remember { mutableStateOf<String?>(null) }
         var avisoCiudadano by remember { mutableStateOf<AvisoPantalla?>(null) }
@@ -78,6 +78,11 @@ fun App() {
                 Box(Modifier.widthIn(max = anchoMaximo).fillMaxSize()) {
                     if (current == null) {
                         when (authScreen) {
+                            // Portada con la pipa (como la de la propuesta web)
+                            AuthScreen.PORTADA -> PortadaScreen(
+                                onRegistrarme = { authScreen = AuthScreen.REGISTER },
+                                onEntrar = { authScreen = AuthScreen.LOGIN }
+                            )
                             AuthScreen.LOGIN -> LoginScreen(
                                 onLoggedIn = {
                                     loginMessage = null
@@ -86,7 +91,8 @@ fun App() {
                                 },
                                 onCreateAccount = { authScreen = AuthScreen.REGISTER },
                                 onForgotPassword = { authScreen = AuthScreen.RECOVER_PASSWORD },
-                                initialMessage = loginMessage
+                                initialMessage = loginMessage,
+                                onVolver = { authScreen = AuthScreen.PORTADA }
                             )
                             AuthScreen.REGISTER -> RegisterScreen(onBack = backToLogin)
                             AuthScreen.RECOVER_PASSWORD -> RecoverPasswordScreen(onBack = backToLogin)
@@ -109,6 +115,8 @@ fun App() {
                                     onEnviada = { avisoCiudadano = it; sub = SubScreen.HOME },
                                     onSessionExpired = sessionExpired
                                 )
+                            sub == SubScreen.AVISOS ->
+                                AvisosScreen(current, onBack = home, onSessionExpired = sessionExpired)
                             sub == SubScreen.PERFIL ->
                                 PerfilScreen(current, onBack = home, onSessionExpired = sessionExpired)
                             sub == SubScreen.PAGOS ->
@@ -122,6 +130,7 @@ fun App() {
                                 onPerfil = { sub = SubScreen.PERFIL },
                                 onSessionExpired = sessionExpired,
                                 onPedirPipa = { sub = SubScreen.PEDIR_PIPA },
+                                onAvisos = { sub = SubScreen.AVISOS },
                                 avisoInicial = avisoCiudadano,
                                 onAvisoVisto = { avisoCiudadano = null }
                             )

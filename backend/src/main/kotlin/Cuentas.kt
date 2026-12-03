@@ -144,7 +144,8 @@ fun Route.cuentasPublicas(
     remote: RemoteCopier?,
     recovery: RecoveryCodes,
     avisos: Avisos? = null,
-    verificaciones: RecoveryCodes = RecoveryCodes()
+    verificaciones: RecoveryCodes = RecoveryCodes(),
+    gestion: Gestion? = null
 ) {
     rateLimit(ACCOUNTS_LIMIT) {
 
@@ -209,6 +210,11 @@ fun Route.cuentasPublicas(
                 call.respond(HttpStatusCode.Conflict, "Ese correo ya tiene una cuenta")
                 return@post
             }
+            // Fase 8: el mismo comprobante (folio o foto) no se puede usar para dos cuentas
+            pagos.duplicado(folio, foto)?.let {
+                call.respond(HttpStatusCode.Conflict, it)
+                return@post
+            }
 
             val cuenta = User(
                 username = usuario,
@@ -231,6 +237,8 @@ fun Route.cuentasPublicas(
             }
             val pago = pagos.save(usuario, folio, tipo, foto)
             call.copiarARemoto(pagos, remote, pago.id)
+            gestion?.registrar(usuario, "REGISTRO", "USUARIO", usuario, "$nombre · $calle", despues = EstadoCuenta.EN_REVISION)
+            gestion?.avisar(PARA_DELEGADO, "Nueva cuenta por revisar", "$nombre ($usuario) se registró en $calle y espera que revises su comprobante.", "CUENTA")
             call.respond(HttpStatusCode.Created, RegistroResponse(usuario, EstadoCuenta.EN_REVISION, pago.id))
         }
 
@@ -295,7 +303,7 @@ fun Route.cuentasPublicas(
 
 internal fun User.toPerfil() = Perfil(username, role, nombre, telefono, calle, colonia, estado, correo, correoVerificado)
 
-fun Route.cuentasAutenticadas(users: UserRepository, avisos: Avisos? = null) {
+fun Route.cuentasAutenticadas(users: UserRepository, avisos: Avisos? = null, gestion: Gestion? = null) {
 
     // GET /usuarios/yo -> el perfil de la cuenta del token
     get("/usuarios/yo") {
@@ -353,6 +361,10 @@ fun Route.cuentasAutenticadas(users: UserRepository, avisos: Avisos? = null) {
             correoVerificado = if (cambiaCorreo) false else actual.correoVerificado
         )
         users.update(nuevo)
+        if (nuevo != actual) {
+            fun resumen(u: User) = "${u.nombre} · ${u.telefono} · ${u.calle}${u.correo.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""}"
+            gestion?.registrar(actual.username, "EDITAR_PERFIL", "USUARIO", actual.username, "Cambio de datos del perfil", resumen(actual), resumen(nuevo))
+        }
         call.respond(nuevo.toPerfil())
     }
 
@@ -381,6 +393,13 @@ fun Route.cuentasAutenticadas(users: UserRepository, avisos: Avisos? = null) {
         users.update(nuevo)
         // Servicio de correo: avisar al ciudadano que ya puede entrar
         if (cambio.estado == EstadoCuenta.ACTIVA && objetivo.estado != EstadoCuenta.ACTIVA) avisos?.cuentaActivada(nuevo)
+        if (objetivo.estado != nuevo.estado) {
+            gestion?.registrar(call.session.username, "CAMBIAR_ESTADO", "USUARIO", objetivo.username, "Estado de la cuenta", objetivo.estado, nuevo.estado)
+            when (nuevo.estado) {
+                EstadoCuenta.ACTIVA -> gestion?.avisar(objetivo.username, "Tu cuenta está activa", "El delegado validó tu comprobante. Ya puedes pedir pipas.", "CUENTA")
+                EstadoCuenta.INACTIVA -> gestion?.avisar(objetivo.username, "Tu cuenta se desactivó", "Comunícate con el delegado si crees que es un error.", "CUENTA")
+            }
+        }
         call.respond(nuevo.toPerfil())
     }
 }

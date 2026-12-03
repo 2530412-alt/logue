@@ -43,6 +43,12 @@ interface UserRepository {
     /** Todas las cuentas, para el panel del delegado (integración con AquaGo web). */
     fun all(): List<User> = emptyList()
 
+    /**
+     * Quita la cuenta de las cuentas activas (Fase 7: va a la papelera, no se borra de la base).
+     * Devuelve la cuenta quitada, o `null` si no existe.
+     */
+    fun remove(username: String, por: String = ""): User? = null
+
     /** Cuenta con ese correo (sin distinguir mayúsculas). Lo usan la recuperación y «Iniciar sesión con Google». */
     fun findByCorreo(correo: String): User? {
         val c = correo.trim()
@@ -93,6 +99,14 @@ class JsonUserRepository(users: List<User>, private val file: File? = null) : Us
 
     @Synchronized
     override fun all(): List<User> = byName.values.toList()
+
+    @Synchronized
+    override fun remove(username: String, por: String): User? {
+        val quitado = byName.remove(username.trim().lowercase()) ?: return null
+        persist()
+        TablasDb.marcarEliminado("usuarios", "clave", claveUsuario(quitado.username), por)
+        return quitado
+    }
 
     private fun persist() {
         val target = file ?: return

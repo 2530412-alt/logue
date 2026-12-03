@@ -94,6 +94,17 @@ class SolicitudStore(
         return true
     }
 
+    /** Quita la solicitud (Fase 7: va a la papelera; en la tabla solo se marca como eliminada). */
+    @Synchronized
+    fun remove(id: String, por: String = ""): Solicitud? {
+        val i = items.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        val quitada = items.removeAt(i)
+        persist()
+        TablasDb.marcarEliminado("solicitudes", "id", quitada.id, por)
+        return quitada
+    }
+
     /** Más recientes primero. */
     @Synchronized
     fun all(): List<Solicitud> = items.sortedWith(compareByDescending<Solicitud> { it.dia }.thenByDescending { it.hora })

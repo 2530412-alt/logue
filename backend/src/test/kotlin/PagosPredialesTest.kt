@@ -18,7 +18,7 @@ class PagosPredialesTest {
     fun `subir una foto valida responde 201 y se puede descargar igual`() = testApplication {
         setupAquaGo()
         val token = tokenOf("ciudadano")
-        val res = subir(token, folio = "ABC-123")
+        val res = subir(token, folio = "ABC-123", foto = testJpeg)
         assertEquals(HttpStatusCode.Created, res.status)
 
         val pago = Json.decodeFromString<PagoPredial>(res.bodyAsText())

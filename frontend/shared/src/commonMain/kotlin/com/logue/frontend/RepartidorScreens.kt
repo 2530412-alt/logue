@@ -79,7 +79,7 @@ fun OperadorScreen(
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         AppHeader(
-            saludo = "Mi ruta de hoy",
+            saludo = "Hola,",
             nombre = session.username,
             rol = "Repartidor · ${formatDia(Plataforma.fechaLocal(0))}",
             acciones = listOf(

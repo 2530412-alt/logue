@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 //  Íconos
 // ---------------------------------------------------------------------------------------------
 
-enum class Icono { GOTA, UBICACION, CALENDARIO, RELOJ, CAMION, NOTA, NUBE_OFF, ALERTA, CHECK, PERFIL, SALIR, RECIBO, ACTUALIZAR, MAPA, MAS, PERSONA }
+enum class Icono { GOTA, UBICACION, CALENDARIO, RELOJ, CAMION, NOTA, NUBE_OFF, ALERTA, CHECK, PERFIL, SALIR, RECIBO, ACTUALIZAR, MAPA, MAS, PERSONA, INICIO, PAPELERA, RESPALDO, LISTA, GRAFICA }
 
 /** Ícono lineal sencillo, del color que se pida. */
 @Composable
@@ -149,6 +149,45 @@ private fun DrawScope.dibujarIcono(icono: Icono, color: Color) {
             drawLine(color, Offset(w * 0.5f, h * 0.18f), Offset(w * 0.5f, h * 0.82f), trazo.width * 1.2f, StrokeCap.Round)
             drawLine(color, Offset(w * 0.18f, h * 0.5f), Offset(w * 0.82f, h * 0.5f), trazo.width * 1.2f, StrokeCap.Round)
         }
+        Icono.INICIO -> {
+            val casa = Path().apply {
+                moveTo(w * 0.12f, h * 0.48f); lineTo(w * 0.5f, h * 0.14f); lineTo(w * 0.88f, h * 0.48f)
+                moveTo(w * 0.22f, h * 0.4f); lineTo(w * 0.22f, h * 0.88f); lineTo(w * 0.78f, h * 0.88f); lineTo(w * 0.78f, h * 0.4f)
+            }
+            drawPath(casa, color, style = trazo)
+            drawLine(color, Offset(w * 0.5f, h * 0.88f), Offset(w * 0.5f, h * 0.66f), trazo.width, StrokeCap.Round)
+        }
+        Icono.PAPELERA -> {
+            drawLine(color, Offset(w * 0.14f, h * 0.24f), Offset(w * 0.86f, h * 0.24f), trazo.width, StrokeCap.Round)
+            drawLine(color, Offset(w * 0.38f, h * 0.1f), Offset(w * 0.62f, h * 0.1f), trazo.width, StrokeCap.Round)
+            val bote = Path().apply { moveTo(w * 0.22f, h * 0.24f); lineTo(w * 0.28f, h * 0.9f); lineTo(w * 0.72f, h * 0.9f); lineTo(w * 0.78f, h * 0.24f) }
+            drawPath(bote, color, style = trazo)
+            drawLine(color, Offset(w * 0.5f, h * 0.38f), Offset(w * 0.5f, h * 0.76f), trazo.width * 0.8f, StrokeCap.Round)
+        }
+        Icono.RESPALDO -> {
+            val nube = Path().apply {
+                moveTo(w * 0.28f, h * 0.7f)
+                cubicTo(w * 0.1f, h * 0.7f, w * 0.06f, h * 0.46f, w * 0.24f, h * 0.42f)
+                cubicTo(w * 0.26f, h * 0.2f, w * 0.56f, h * 0.14f, w * 0.64f, h * 0.34f)
+                cubicTo(w * 0.86f, h * 0.32f, w * 0.96f, h * 0.66f, w * 0.72f, h * 0.7f)
+            }
+            drawPath(nube, color, style = trazo)
+            drawLine(color, Offset(w * 0.5f, h * 0.46f), Offset(w * 0.5f, h * 0.92f), trazo.width, StrokeCap.Round)
+            val flecha = Path().apply { moveTo(w * 0.36f, h * 0.6f); lineTo(w * 0.5f, h * 0.46f); lineTo(w * 0.64f, h * 0.6f) }
+            drawPath(flecha, color, style = trazo)
+        }
+        Icono.LISTA -> {
+            listOf(0.26f, 0.5f, 0.74f).forEach { y ->
+                drawCircle(color, radius = w * 0.06f, center = Offset(w * 0.18f, h * y))
+                drawLine(color, Offset(w * 0.34f, h * y), Offset(w * 0.86f, h * y), trazo.width, StrokeCap.Round)
+            }
+        }
+        Icono.GRAFICA -> {
+            drawLine(color, Offset(w * 0.12f, h * 0.88f), Offset(w * 0.88f, h * 0.88f), trazo.width, StrokeCap.Round)
+            listOf(0.24f to 0.58f, 0.5f to 0.3f, 0.76f to 0.46f).forEach { (x, y) ->
+                drawLine(color, Offset(w * x, h * 0.78f), Offset(w * x, h * y), trazo.width * 1.6f, StrokeCap.Round)
+            }
+        }
     }
 }
 
@@ -179,28 +218,52 @@ fun AppHeader(
     nombre: String,
     rol: String,
     acciones: List<AccionMenu>,
+    /** Avisos sin leer: si hay, la campana muestra el número. */
+    avisos: Int = 0,
+    onAvisos: (() -> Unit)? = null,
     contenido: @Composable ColumnScope.() -> Unit = {}
 ) {
     var menuAbierto by remember { mutableStateOf(false) }
+    // Encabezado compacto: una sola fila con el saludo, la campana y la cuenta (antes ocupaba media pantalla)
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
             .background(AppColors.AccentDark)
-            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            LogoAquaGo(36.dp)
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Text("AquaGo", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                Text("Pipas para Las Camelinas", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall)
+            LogoAquaGo(34.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "$saludo ${nombre.substringBefore(' ')}".trim(),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(rol, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.weight(1f))
+            if (onAvisos != null) {
+                Box(Modifier.size(42.dp).clip(CircleShape).clickable(onClick = onAvisos), contentAlignment = Alignment.Center) {
+                    Campana(Color.White)
+                    if (avisos > 0) {
+                        Box(
+                            Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(16.dp).clip(CircleShape).background(AppColors.AccentLight),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (avisos > 9) "9+" else "$avisos", color = AppColors.AzulNoche, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             Box {
                 Box(
                     Modifier
-                        .size(42.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(AppColors.AccentSoft)
                         .clickable { menuAbierto = true },
@@ -224,24 +287,28 @@ fun AppHeader(
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
-        Text(saludo, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium)
-        Text(
-            nombre,
-            color = Color.White,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.ExtraBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            rol,
-            color = AppColors.AzulNoche,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.clip(RoundedCornerShape(50)).background(AppColors.AccentLight).padding(horizontal = 10.dp, vertical = 4.dp)
-        )
         contenido()
+    }
+}
+
+/** Campanita de avisos (dibujada: la letra no trae íconos). */
+@Composable
+fun Campana(color: Color, tamano: Dp = 22.dp) {
+    Canvas(Modifier.size(tamano)) {
+        val w = size.width
+        val h = size.height
+        val cuerpo = Path().apply {
+            moveTo(w * 0.18f, h * 0.74f)
+            lineTo(w * 0.26f, h * 0.62f)
+            lineTo(w * 0.26f, h * 0.42f)
+            cubicTo(w * 0.26f, h * 0.22f, w * 0.40f, h * 0.12f, w * 0.5f, h * 0.12f)
+            cubicTo(w * 0.60f, h * 0.12f, w * 0.74f, h * 0.22f, w * 0.74f, h * 0.42f)
+            lineTo(w * 0.74f, h * 0.62f)
+            lineTo(w * 0.82f, h * 0.74f)
+            close()
+        }
+        drawPath(cuerpo, color, style = Stroke(w * 0.09f, join = StrokeJoin.Round, cap = StrokeCap.Round))
+        drawCircle(color, w * 0.08f, Offset(w * 0.5f, h * 0.86f))
     }
 }
 

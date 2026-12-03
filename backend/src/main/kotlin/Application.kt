@@ -7,11 +7,12 @@ import io.ktor.server.plugins.cors.routing.*
 import io.ktor.server.plugins.statuspages.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
+import kotlinx.coroutines.launch
 import org.slf4j.LoggerFactory
 import java.io.IOException
 
 /** Módulo que arranca `main.kt`: toma la configuración real (users.json, variables de entorno). */
-fun Application.rootModule() = aquaGoModule()
+fun Application.rootModule() = aquaGoModule(mantenimiento = true)
 
 /**
  * Arma el servidor. Cada pieza se puede reemplazar en las pruebas (usuarios, almacén de fotos,
@@ -29,7 +30,11 @@ fun Application.aquaGoModule(
     solicitudes: SolicitudStore = defaultSolicitudStore(),
     clock: java.time.Clock = java.time.Clock.systemUTC(),
     syncLog: SyncLog = defaultSyncLog(),
-    integraciones: Integraciones = integracionesDesdeEntorno()
+    integraciones: Integraciones = integracionesDesdeEntorno(),
+    /** Carpeta de la bitácora, papelera, avisos y respaldos (Gestion.kt). */
+    gestionDir: java.io.File = dataDir(),
+    /** `true` en el servidor real: respaldo diario automático y limpieza de lo vencido (no en las pruebas). */
+    mantenimiento: Boolean = false
 ) {
     configureLogging()
     configureCors(corsOrigins)
@@ -37,7 +42,29 @@ fun Application.aquaGoModule(
     configureErrors()
     configureSecurity(tokens)
     configureRateLimit(loginsPerMinute)
-    configureRouting(users, pagos, remote, tokens, attempts, recovery, solicitudes, clock, syncLog, integraciones)
+    val gestion = Gestion(gestionDir, users, solicitudes, pagos, clock)
+    configureRouting(users, pagos, remote, tokens, attempts, recovery, solicitudes, clock, syncLog, integraciones, gestion)
+    if (mantenimiento) programarMantenimiento(gestion)
+}
+
+/**
+ * FASE 6: cada hora revisa si toca el respaldo diario y borra lo que ya cumplió 50 días
+ * (respaldos y papelera). El primer repaso es al minuto de arrancar, para no retrasar el arranque.
+ */
+fun Application.programarMantenimiento(gestion: Gestion) {
+    launch(kotlinx.coroutines.Dispatchers.IO) {
+        kotlinx.coroutines.delay(60_000)
+        while (true) {
+            try {
+                gestion.mantenimiento()
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                log.error("Falló el mantenimiento automático", e)
+            }
+            kotlinx.coroutines.delay(60 * 60_000L)
+        }
+    }
 }
 
 /**

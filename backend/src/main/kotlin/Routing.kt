@@ -42,7 +42,8 @@ fun Application.configureRouting(
     solicitudes: SolicitudStore = defaultSolicitudStore(),
     clock: java.time.Clock = java.time.Clock.systemUTC(),
     syncLog: SyncLog = defaultSyncLog(),
-    integraciones: Integraciones = Integraciones()
+    integraciones: Integraciones = Integraciones(),
+    gestion: Gestion = Gestion(dataDir(), users, solicitudes, pagos, clock)
 ) {
     // Servicio de correo (Correo.kt): avisos de solicitudes, cuenta aprobada, códigos y reportes
     val avisos = Avisos(integraciones.correos, users)
@@ -61,6 +62,8 @@ fun Application.configureRouting(
         // GET /salud -> estado, plataforma y commit desplegado (SRV-13). Público: lo usa la app para despertar al servidor
         // GET /calles -> lista de calles de Las Camelinas para elegir (pública)
         callesRoutes()
+        // GET /publico/resumen -> litros entregados este mes (portada de la página)
+        publicoRoutes(gestion)
 
         get("/salud") {
             call.respond(
@@ -132,18 +135,20 @@ fun Application.configureRouting(
         }
 
         // Registro y recuperación de contraseña: públicos, con el mismo límite de peticiones que el login
-        cuentasPublicas(users, pagos, remote, recovery, avisos, integraciones.verificaciones)
+        cuentasPublicas(users, pagos, remote, recovery, avisos, integraciones.verificaciones, gestion)
         // Iniciar sesión con Google, verificar correo y configuración pública de la página web (CorreoGoogleRoutes.kt)
         correoGooglePublicas(users, tokens, attempts, integraciones, avisos)
 
         // Todo lo de aquí adentro exige "Authorization: Bearer <token>" (USR-16); sin token responde 401
         authenticate(AUTH_JWT) {
 
-            cuentasAutenticadas(users, avisos)
+            cuentasAutenticadas(users, avisos, gestion)
             correoAutenticadas(users, solicitudes, integraciones, avisos, clock)
             solicitudesRoutes(solicitudes, clock)
             // Integracion AquaGo: pedir/cancelar pipa, asignar rutas, cerrar entregas, /sync y usuarios (Operacion.kt)
-            operacionRoutes(solicitudes, users, syncLog, clock, avisos)
+            operacionRoutes(solicitudes, users, syncLog, clock, avisos, gestion)
+            // Tablero, estadísticas por calle, papelera, respaldos, bitácora y avisos (GestionRoutes.kt)
+            gestionRoutes(gestion)
 
             // POST /pagos-prediales (multipart: folio opcional, foto). El usuario sale del token, no del formulario.
             //   -> 201 + PagoPredial | 400 datos inválidos | 401 sin sesión | 403 no es ciudadano
@@ -190,10 +195,17 @@ fun Application.configureRouting(
                         call.respond(HttpStatusCode.PayloadTooLarge, "La foto pesa más de 10 MB")
                     else -> {
                         val tipo = detectImageType(foto)
+                        val repetido = if (tipo == null) null else pagos.duplicado(folio, foto)
                         if (tipo == null) {
                             call.respond(HttpStatusCode.UnsupportedMediaType, "La foto debe ser JPEG o PNG")
+                        } else if (repetido != null) {
+                            // Fase 8: el mismo comprobante no se registra dos veces
+                            call.respond(HttpStatusCode.Conflict, repetido)
                         } else {
                             val pago = pagos.save(username, folio, tipo, foto)
+                            gestion.registrar(username, "CREAR", "PAGO", pago.id, "Comprobante de pago predial${folio.takeIf { it.isNotBlank() }?.let { " folio $it" } ?: ""}")
+                            gestion.avisar(username, "Recibimos tu comprobante", "El delegado revisará tu pago predial.", "PAGO")
+                            gestion.avisar(PARA_DELEGADO, "Comprobante por revisar", "$username subió un comprobante de pago predial.", "PAGO")
                             // El disco local es la copia principal; la copia por SFTP se hace aparte
                             call.copiarARemoto(pagos, remote, pago.id)
                             call.respond(HttpStatusCode.Created, pago)

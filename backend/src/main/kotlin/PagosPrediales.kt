@@ -23,6 +23,10 @@ fun detectImageType(bytes: ByteArray): String? = when {
 
 private fun extensionFor(type: String) = if (type == "image/png") "png" else "jpg"
 
+/** Huella SHA-256 en hexadecimal (comprobantes repetidos y verificación de respaldos). */
+fun huellaDe(bytes: ByteArray): String =
+    java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
 /**
  * Guarda en disco las fotos de los pagos prediales: `<id>.jpg|png` con la imagen y `<id>.json`
  * con sus datos. El nombre del archivo lo genera el servidor (un UUID); nunca se usa
@@ -55,6 +59,62 @@ class PagoStore(private val dir: File) {
         BaseDatos.respaldar(datos)
         TablasDb.guardarPago(pago)
         return pago
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    //  Fase 8 (duplicados) y Fase 7 (papelera)
+    // ---------------------------------------------------------------------------------------------
+
+    /**
+     * Revisa si el comprobante ya se había registrado: el mismo folio (si trae folio) o EXACTAMENTE la misma
+     * foto (misma huella SHA-256), aunque la haya subido otra cuenta. Devuelve el mensaje para el usuario o `null`.
+     */
+    @Synchronized
+    fun duplicado(folio: String, bytes: ByteArray): String? {
+        val f = folio.trim()
+        val todos = listAll()
+        if (f.isNotEmpty() && todos.any { it.folio.trim().equals(f, ignoreCase = true) }) {
+            return "Ese folio de pago predial ya está registrado"
+        }
+        val huella = huellaDe(bytes)
+        val repetida = todos.any { p ->
+            val archivo = File(dir, "${p.id}.${extensionFor(p.tipo)}")
+            archivo.isFile && archivo.length() == bytes.size.toLong() && huellaDe(archivo.readBytes()) == huella
+        }
+        return if (repetida) "Esa foto de comprobante ya se había subido antes" else null
+    }
+
+    /** Quita el pago de la lista (la foto se conserva para poder recuperarlo desde la papelera). */
+    @Synchronized
+    fun remove(id: String, por: String = ""): PagoPredial? {
+        val (pago, _) = photo(id) ?: return null
+        val meta = File(dir, "${pago.id}.json")
+        meta.delete()
+        BaseDatos.borrar(meta)
+        TablasDb.marcarEliminado("pagos", "id", pago.id, por)
+        return pago
+    }
+
+    /** Vuelve a poner un pago (papelera o respaldo). `false` si su foto ya no existe. */
+    @Synchronized
+    fun restaurar(pago: PagoPredial): Boolean {
+        val uuid = runCatching { UUID.fromString(pago.id).toString() }.getOrNull() ?: return false
+        val foto = File(dir, "$uuid.${extensionFor(pago.tipo)}")
+        if (!foto.isFile) return false
+        val datos = File(dir, "$uuid.json").also { it.writeText(json.encodeToString(PagoPredial.serializer(), pago)) }
+        BaseDatos.respaldar(datos)
+        TablasDb.guardarPago(pago)
+        return true
+    }
+
+    /** Borra la foto para siempre (cuando vence su tiempo en la papelera). */
+    @Synchronized
+    fun borrarFoto(pago: PagoPredial) {
+        val uuid = runCatching { UUID.fromString(pago.id).toString() }.getOrNull() ?: return
+        if (File(dir, "$uuid.json").isFile) return // el pago se recuperó: no se toca
+        val foto = File(dir, "$uuid.${extensionFor(pago.tipo)}")
+        foto.delete()
+        BaseDatos.borrar(foto)
     }
 
     /** Pagos de un usuario, del más reciente al más antiguo. */

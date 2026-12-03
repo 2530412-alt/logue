@@ -65,6 +65,18 @@ object BaseDatos {
         } ?: log.error("No se pudo guardar $ruta en la base de datos")
     }
 
+    /** Quita de la base la copia de [archivo] (respaldos vencidos, papelera vencida). */
+    fun borrar(archivo: File) {
+        if (!activa) return
+        val ruta = rutaDe(archivo) ?: return
+        conReintento {
+            it.prepareStatement("DELETE FROM archivos WHERE ruta = ?").use { st ->
+                st.setString(1, ruta)
+                st.executeUpdate()
+            }
+        } ?: log.error("No se pudo borrar $ruta de la base de datos")
+    }
+
     /** Baja todos los archivos de la base a su carpeta. Devuelve cuántos restauró. */
     @Synchronized
     fun restaurar(): Int {

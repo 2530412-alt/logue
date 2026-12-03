@@ -68,6 +68,7 @@ object TablasDb {
             crearTablas(c)
             if (!versionAplicada(c, VERSION)) migrar(c, usuariosActuales(), solicitudesActuales(), pagosActuales())
             if (!versionAplicada(c, VERSION_CALLES)) sembrarCalles(c)
+            crearIndicesUnicos(c)
             activa = true
             log.info("Tablas listas: ${contar("usuarios")} usuarios, ${contar("solicitudes")} solicitudes, ${contar("pagos")} pagos, ${contar("calles")} calles")
         } catch (e: Exception) {
@@ -183,6 +184,27 @@ object TablasDb {
         st.execute("CREATE INDEX IF NOT EXISTS solicitudes_calle ON solicitudes (calle_id)")
         st.execute("CREATE INDEX IF NOT EXISTS pagos_usuario ON pagos (usuario_clave)")
         st.execute("CREATE INDEX IF NOT EXISTS usuarios_calle ON usuarios (calle_id)")
+    }
+
+    /**
+     * FASE 8 — DUPLICADOS EN LA BASE. Además de lo que revisa el servidor, la base misma impide repetir:
+     * un teléfono o un correo en dos cuentas activas, y un folio de pago predial en dos pagos.
+     * Cada índice se crea por separado: si los datos viejos ya traen un repetido, ese índice no se crea
+     * (se avisa en el registro del servidor) y todo lo demás sigue funcionando.
+     */
+    private fun crearIndicesUnicos(c: Connection) {
+        val indices = listOf(
+            "CREATE UNIQUE INDEX IF NOT EXISTS usuarios_telefono_unico ON usuarios (telefono) WHERE telefono <> '' AND eliminado_en IS NULL",
+            "CREATE UNIQUE INDEX IF NOT EXISTS usuarios_correo_unico ON usuarios (lower(correo)) WHERE correo <> '' AND eliminado_en IS NULL",
+            "CREATE UNIQUE INDEX IF NOT EXISTS pagos_folio_unico ON pagos (lower(folio)) WHERE folio <> '' AND eliminado_en IS NULL"
+        )
+        for (sql in indices) {
+            try {
+                c.createStatement().use { it.execute(sql) }
+            } catch (e: Exception) {
+                log.warn("No se creó un índice único (hay datos repetidos de antes): ${e.message}")
+            }
+        }
     }
 
     /**
@@ -376,7 +398,8 @@ object TablasDb {
                 username = EXCLUDED.username, password_hash = EXCLUDED.password_hash, rol = EXCLUDED.rol,
                 nombre = EXCLUDED.nombre, telefono = EXCLUDED.telefono, calle = EXCLUDED.calle, colonia = EXCLUDED.colonia,
                 calle_id = EXCLUDED.calle_id, estado = EXCLUDED.estado, correo = EXCLUDED.correo,
-                correo_verificado = EXCLUDED.correo_verificado, actualizado_en = now()
+                correo_verificado = EXCLUDED.correo_verificado, actualizado_en = now(),
+                eliminado_en = NULL, eliminado_por = NULL
             """.trimIndent()
         ).use { ps ->
             ps.setString(1, claveUsuario(u.username))
@@ -408,7 +431,7 @@ object TablasDb {
                 calle_id = EXCLUDED.calle_id, estado = EXCLUDED.estado, repartidor = EXCLUDED.repartidor,
                 referencia = EXCLUDED.referencia, notas = EXCLUDED.notas, litros_entregados = EXCLUDED.litros_entregados,
                 observacion = EXCLUDED.observacion, orden = EXCLUDED.orden, creada_en = EXCLUDED.creada_en,
-                actualizado_en = EXCLUDED.actualizado_en
+                actualizado_en = EXCLUDED.actualizado_en, eliminada_en = NULL, eliminada_por = NULL
             """.trimIndent()
         ).use { ps ->
             ps.setString(1, s.id)
@@ -437,7 +460,8 @@ object TablasDb {
             """
             INSERT INTO pagos (id, usuario_clave, folio, fecha, tipo, tamano) VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET usuario_clave = EXCLUDED.usuario_clave, folio = EXCLUDED.folio,
-                fecha = EXCLUDED.fecha, tipo = EXCLUDED.tipo, tamano = EXCLUDED.tamano
+                fecha = EXCLUDED.fecha, tipo = EXCLUDED.tipo, tamano = EXCLUDED.tamano,
+                eliminado_en = NULL, eliminado_por = NULL
             """.trimIndent()
         ).use { ps ->
             ps.setString(1, p.id)
@@ -447,6 +471,46 @@ object TablasDb {
             ps.setString(5, p.tipo)
             ps.setLong(6, p.tamano)
             ps.executeUpdate()
+        }
+    }
+
+    /**
+     * FASE 7 — PAPELERA. No se borra la fila: se marca cuándo y quién la eliminó. Las consultas de
+     * arriba ya ignoran las filas marcadas, y guardar de nuevo el registro (recuperarlo) quita la marca.
+     */
+    fun marcarEliminado(tabla: String, columnaId: String, id: String, por: String) {
+        if (!activa) return
+        val (cuando, quien) = when (tabla) {
+            "solicitudes" -> "eliminada_en" to "eliminada_por"
+            "usuarios", "pagos" -> "eliminado_en" to "eliminado_por"
+            else -> return
+        }
+        if (columnaId !in setOf("id", "clave")) return
+        conReintento { c ->
+            c.prepareStatement("UPDATE $tabla SET $cuando = now(), $quien = ? WHERE $columnaId = ?").use { ps ->
+                ps.setString(1, por)
+                ps.setString(2, id)
+                ps.executeUpdate()
+            }
+        } ?: log.error("No se pudo marcar como eliminado $tabla/$id")
+    }
+
+    /** El delegado agrega una calle a la lista oficial. Devuelve la calle, o `null` si no se pudo guardar. */
+    @Synchronized
+    fun agregarCalle(nombre: String, colonia: String = "Las Camelinas"): CalleCatalogo? = conReintento { c ->
+        val clave = claveCalle(nombre)
+        c.prepareStatement(
+            "INSERT INTO calles (nombre, nombre_clave, colonia, oficial, orden) VALUES (?, ?, ?, TRUE, 900) " +
+                "ON CONFLICT (nombre_clave) DO UPDATE SET oficial = TRUE, eliminada_en = NULL"
+        ).use { ps ->
+            ps.setString(1, nombre)
+            ps.setString(2, clave)
+            ps.setString(3, colonia)
+            ps.executeUpdate()
+        }
+        c.prepareStatement("SELECT id, nombre FROM calles WHERE nombre_clave = ?").use { ps ->
+            ps.setString(1, clave)
+            ps.executeQuery().use { if (it.next()) CalleCatalogo(it.getInt(1), it.getString(2)) else null }
         }
     }
 

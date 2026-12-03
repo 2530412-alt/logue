@@ -32,10 +32,15 @@ import kotlinx.coroutines.launch
  */
 
 private enum class Seccion(val titulo: String, val icono: Icono) {
+    INICIO("Inicio", Icono.INICIO),
     SOLICITUDES("Solicitudes", Icono.GOTA),
     RUTAS("Rutas del día", Icono.CAMION),
+    CALLES("Calles y mapa", Icono.MAPA),
     USUARIOS("Usuarios", Icono.PERSONA),
-    REPORTES("Reportes", Icono.NOTA)
+    REPORTES("Reportes", Icono.GRAFICA),
+    RESPALDOS("Respaldos", Icono.RESPALDO),
+    PAPELERA("Papelera", Icono.PAPELERA),
+    BITACORA("Bitácora", Icono.LISTA)
 }
 
 @Composable
@@ -46,7 +51,7 @@ fun PanelDelegado(
     onComprobantes: () -> Unit,
     onSessionExpired: () -> Unit
 ) {
-    var seccion by remember { mutableStateOf(Seccion.SOLICITUDES) }
+    var seccion by remember { mutableStateOf(Seccion.INICIO) }
     var recarga by remember { mutableStateOf(0) }
     var solicitudes by remember { mutableStateOf<List<Solicitud>?>(null) }
     var usuarios by remember { mutableStateOf<List<Perfil>>(emptyList()) }
@@ -92,9 +97,9 @@ fun PanelDelegado(
                 if (!ancha) {
                     EncabezadoAngosto(session.username, onPerfil, onComprobantes, onLogout)
                     Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Seccion.entries.forEach { s ->
-                            FiltroChip(s.titulo.substringBefore(' '), seccion == s, Modifier.weight(1f)) { seccion = s }
+                            FiltroChip(s.titulo, seccion == s) { seccion = s }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -116,10 +121,28 @@ fun PanelDelegado(
                     error != null && lista == null -> EstadoError(error!!) { recarga++ }
                     lista == null -> EstadoCargando("Cargando información del servidor...")
                     else -> when (seccion) {
+                        // Fases 3, 4, 6, 7, 9 y 11 (PanelGestion.kt): cada sección carga sus propios datos
+                        Seccion.INICIO -> SeccionInicio(session, recarga, ancha, onSessionExpired, onIr = { destino ->
+                            seccion = when (destino) {
+                                "SOLICITUDES" -> Seccion.SOLICITUDES
+                                "USUARIOS" -> Seccion.USUARIOS
+                                "CALLES" -> Seccion.CALLES
+                                "RESPALDOS" -> Seccion.RESPALDOS
+                                "PAPELERA" -> Seccion.PAPELERA
+                                else -> Seccion.BITACORA
+                            }
+                        })
+                        Seccion.CALLES -> SeccionCalles(session, recarga, ancha, onSessionExpired,
+                            onAgregarCalle = { nombre -> accion("Calle «$nombre» agregada a la lista") { agregarCalle(session.token, nombre) } }
+                        )
+                        Seccion.RESPALDOS -> SeccionRespaldos(session, recarga, ancha, onSessionExpired, onCambio = { recarga++ })
+                        Seccion.PAPELERA -> SeccionPapelera(session, recarga, ancha, onSessionExpired, onCambio = { recarga++ })
+                        Seccion.BITACORA -> SeccionBitacora(session, recarga, ancha, onSessionExpired)
                         Seccion.SOLICITUDES -> SeccionSolicitudes(lista, repartidores, ancha,
                             onAsignar = { s, a -> accion("Solicitud asignada a ${a.repartidor}") { asignarSolicitud(session.token, s.id, a) } },
                             onDesasignar = { s -> accion("Se quitó el repartidor") { desasignarSolicitud(session.token, s.id) } },
-                            onCancelar = { s -> accion("Solicitud cancelada") { cancelarSolicitud(session.token, s.id) } }
+                            onCancelar = { s -> accion("Solicitud cancelada") { cancelarSolicitud(session.token, s.id) } },
+                            onEliminar = { s -> accion("Solicitud enviada a la papelera (se recupera durante 50 días)") { eliminarSolicitud(session.token, s.id) } }
                         )
                         Seccion.RUTAS -> SeccionRutas(lista, ancha)
                         Seccion.USUARIOS -> SeccionUsuarios(usuarios, ancha,
@@ -128,7 +151,8 @@ fun PanelDelegado(
                                     cambiarEstadoCuenta(session.token, u.username, estado)
                                 }
                             },
-                            onAlta = { alta -> accion("Usuario ${alta.username} creado") { crearUsuario(session.token, alta) } }
+                            onAlta = { alta -> accion("Usuario ${alta.username} creado") { crearUsuario(session.token, alta) } },
+                            onEliminar = { u -> accion("Cuenta de ${u.username} enviada a la papelera") { eliminarUsuario(session.token, u.username) } }
                         )
                         Seccion.REPORTES -> SeccionReportes(lista, ancha,
                             onEnviarCorreo = { desde, hasta -> accion("Reporte enviado a tu correo") { enviarReportePorCorreo(session.token, desde, hasta) } }
@@ -241,7 +265,7 @@ private fun ElementoMenu(texto: String, icono: Icono, activo: Boolean, onClick: 
 @Composable
 private fun EncabezadoAngosto(usuario: String, onPerfil: () -> Unit, onComprobantes: () -> Unit, onLogout: () -> Unit) {
     AppHeader(
-        saludo = "Panel del delegado",
+        saludo = "Hola,",
         nombre = usuario,
         rol = "Delegado",
         acciones = listOf(
@@ -289,8 +313,10 @@ private fun SeccionSolicitudes(
     ancha: Boolean,
     onAsignar: (Solicitud, Asignacion) -> Unit,
     onDesasignar: (Solicitud) -> Unit,
-    onCancelar: (Solicitud) -> Unit
+    onCancelar: (Solicitud) -> Unit,
+    onEliminar: (Solicitud) -> Unit = {}
 ) {
+    var porEliminar by remember { mutableStateOf<Solicitud?>(null) }
     var filtro by remember { mutableStateOf(FiltroSolicitudes.POR_ASIGNAR) }
     var texto by remember { mutableStateOf("") }
     var porAsignar by remember { mutableStateOf<Solicitud?>(null) }
@@ -321,7 +347,8 @@ private fun SeccionSolicitudes(
             SolicitudAdminCard(s, mod,
                 onAsignar = { porAsignar = s },
                 onDesasignar = { onDesasignar(s) },
-                onCancelar = { porCancelar = s }
+                onCancelar = { porCancelar = s },
+                onEliminar = { porEliminar = s }
             )
         }
     }
@@ -343,10 +370,21 @@ private fun SeccionSolicitudes(
             onConfirmar = { porCancelar = null; onCancelar(s) }
         )
     }
+    porEliminar?.let { s ->
+        DialogoConfirmacion(
+            titulo = "¿Mandar a la papelera?",
+            texto = "La solicitud de ${s.username} (${formatLitros(s.capacidadLitros)} L, ${formatDia(s.dia)}) dejará de verse. Podrás recuperarla desde Papelera durante 50 días.",
+            confirmar = "Sí, a la papelera",
+            cancelar = "No",
+            peligroso = true,
+            onCerrar = { porEliminar = null },
+            onConfirmar = { porEliminar = null; onEliminar(s) }
+        )
+    }
 }
 
 @Composable
-private fun SolicitudAdminCard(s: Solicitud, modifier: Modifier, onAsignar: () -> Unit, onDesasignar: () -> Unit, onCancelar: () -> Unit) {
+private fun SolicitudAdminCard(s: Solicitud, modifier: Modifier, onAsignar: () -> Unit, onDesasignar: () -> Unit, onCancelar: () -> Unit, onEliminar: () -> Unit = {}) {
     Tarjeta(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(AppColors.AccentSoft), contentAlignment = Alignment.Center) {
@@ -376,6 +414,11 @@ private fun SolicitudAdminCard(s: Solicitud, modifier: Modifier, onAsignar: () -
                 if (s.repartidor != null) BotonSecundario("Quitar", onDesasignar, Modifier.weight(1f))
                 BotonSecundario("Cancelar", onCancelar, Modifier.weight(1f), color = AppColors.Red)
             }
+        }
+        TextButton(onClick = onEliminar, modifier = Modifier.align(Alignment.End), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+            AppIcon(Icono.PAPELERA, AppColors.TextMuted, 14.dp)
+            Spacer(Modifier.width(4.dp))
+            Text("Eliminar", color = AppColors.TextMuted, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -517,7 +560,8 @@ private fun SeccionRutas(lista: List<Solicitud>, ancha: Boolean) {
 private enum class FiltroUsuarios(val etiqueta: String) { TODOS("Todos"), REVISION("En revisión"), CIUDADANOS("Ciudadanos"), REPARTIDORES("Repartidores"), DELEGADOS("Delegados") }
 
 @Composable
-private fun SeccionUsuarios(usuarios: List<Perfil>, ancha: Boolean, onEstado: (Perfil, String) -> Unit, onAlta: (AltaUsuario) -> Unit) {
+private fun SeccionUsuarios(usuarios: List<Perfil>, ancha: Boolean, onEstado: (Perfil, String) -> Unit, onAlta: (AltaUsuario) -> Unit, onEliminar: (Perfil) -> Unit = {}) {
+    var porEliminar by remember { mutableStateOf<Perfil?>(null) }
     var filtro by remember { mutableStateOf(FiltroUsuarios.TODOS) }
     var alta by remember { mutableStateOf(false) }
     fun pasa(p: Perfil) = when (filtro) {
@@ -564,9 +608,27 @@ private fun SeccionUsuarios(usuarios: List<Perfil>, ancha: Boolean, onEstado: (P
                 if (u.estado != EstadoCuenta.ACTIVA) BotonColor("Activar", AppColors.Green, { onEstado(u, EstadoCuenta.ACTIVA) })
                 else if (u.role != Roles.ADMIN) BotonSecundario("Desactivar", { onEstado(u, EstadoCuenta.INACTIVA) }, color = AppColors.Red)
             }
+            if (u.role != Roles.ADMIN) {
+                TextButton(onClick = { porEliminar = u }, modifier = Modifier.align(Alignment.End), contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
+                    AppIcon(Icono.PAPELERA, AppColors.TextMuted, 14.dp)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Eliminar cuenta", color = AppColors.TextMuted, style = MaterialTheme.typography.labelMedium)
+                }
+            }
         }
     }
     if (alta) DialogoAlta(onCerrar = { alta = false }) { a -> alta = false; onAlta(a) }
+    porEliminar?.let { u ->
+        DialogoConfirmacion(
+            titulo = "¿Eliminar la cuenta de ${u.username}?",
+            texto = "Ya no podrá entrar. Sus solicitudes y pagos se conservan, y la cuenta se puede recuperar desde Papelera durante 50 días.",
+            confirmar = "Sí, eliminar",
+            cancelar = "No",
+            peligroso = true,
+            onCerrar = { porEliminar = null },
+            onConfirmar = { porEliminar = null; onEliminar(u) }
+        )
+    }
 }
 
 @Composable

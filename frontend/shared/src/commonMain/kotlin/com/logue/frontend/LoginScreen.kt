@@ -37,8 +37,11 @@ fun LoginScreen(
     onLoggedIn: (LoginResponse) -> Unit,
     onCreateAccount: () -> Unit = {},
     onForgotPassword: () -> Unit = {},
-    initialMessage: String? = null
+    initialMessage: String? = null,
+    /** Regresa a la portada (si existe). */
+    onVolver: (() -> Unit)? = null
 ) {
+    onVolver?.let { PlatformBackHandler(it) }
     // rememberSaveable: el usuario escrito no se borra al girar el teléfono o cambiar el tamaño de letra.
     // La contraseña se queda en remember a propósito, para no guardarla en el estado del sistema.
     var user by rememberSaveable { mutableStateOf("") }
@@ -277,7 +280,7 @@ fun LoginScreen(
     BoxWithConstraints(Modifier.fillMaxSize().background(AppColors.Background)) {
         val ancha = maxWidth >= 900.dp
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-            BarraMarca()
+            BarraMarca(onVolver)
             if (ancha) {
                 // Computadora: tarjeta dividida, a la izquierda el mensaje en azul y a la derecha el formulario
                 Box(
@@ -330,7 +333,7 @@ fun LoginScreen(
 
 /** Barra blanca de arriba con el logotipo, como en la propuesta. */
 @Composable
-private fun BarraMarca() {
+private fun BarraMarca(onVolver: (() -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().background(AppColors.Surface).padding(horizontal = 20.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -340,6 +343,10 @@ private fun BarraMarca() {
         Column {
             Text("AquaGo", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = AppColors.AccentDark)
             Text("Pipas para Las Camelinas", style = MaterialTheme.typography.bodySmall, color = AppColors.TextMuted)
+        }
+        if (onVolver != null) {
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onVolver) { Text("Inicio", color = AppColors.Accent, fontWeight = FontWeight.SemiBold) }
         }
     }
     HorizontalDivider(color = AppColors.Border)

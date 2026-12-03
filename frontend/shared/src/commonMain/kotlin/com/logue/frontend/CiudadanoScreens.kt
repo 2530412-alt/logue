@@ -51,7 +51,8 @@ fun CiudadanoScreen(
     onSessionExpired: () -> Unit = onLogout,
     onPedirPipa: () -> Unit = {},
     avisoInicial: AvisoPantalla? = null,
-    onAvisoVisto: () -> Unit = {}
+    onAvisoVisto: () -> Unit = {},
+    onAvisos: () -> Unit = {}
 ) {
     var recarga by remember { mutableStateOf(0) }
     var carga by remember { mutableStateOf<CargaOffline?>(null) }
@@ -59,8 +60,14 @@ fun CiudadanoScreen(
     var porCancelar by remember { mutableStateOf<Solicitud?>(null) }
     var trabajando by remember { mutableStateOf(false) }
     var nombre by remember { mutableStateOf(Offline.perfilGuardado(session.username)?.nombre?.takeIf { it.isNotBlank() } ?: session.username) }
+    var sinLeer by remember { mutableStateOf(0) }
+    var verHistorial by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    // Avisos dentro de la app (Fase 10): la campana muestra cuántos faltan por leer
+    LaunchedEffect(session.token, recarga) {
+        (obtenerAvisos(session.token) as? ApiResult.Ok)?.valor?.let { lista -> sinLeer = lista.count { !it.leida } }
+    }
     LaunchedEffect(avisoInicial) { if (avisoInicial != null) { aviso = avisoInicial; onAvisoVisto() } }
     LaunchedEffect(session.token) {
         // El perfil da el nombre del saludo y el domicilio de «Pedir pipa» (se guarda para usarlo sin red)
@@ -84,6 +91,8 @@ fun CiudadanoScreen(
             saludo = "Hola,",
             nombre = nombre,
             rol = "Ciudadano · Las Camelinas",
+            avisos = sinLeer,
+            onAvisos = onAvisos,
             acciones = listOf(
                 AccionMenu("Mi perfil", Icono.PERFIL, onPerfil),
                 AccionMenu("Registrar pago predial", Icono.RECIBO, onPagoPredial),
@@ -91,7 +100,7 @@ fun CiudadanoScreen(
                 AccionMenu("Cerrar sesión", Icono.SALIR, onLogout, peligrosa = true)
             )
         ) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             val conteo = datos?.lista.orEmpty()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ContadorChico(conteo.count { esPendiente(it.estado) }.toString(), "Pendientes", AppColors.Yellow, Modifier.weight(1f))
@@ -106,9 +115,11 @@ fun CiudadanoScreen(
             aviso?.let { AvisoAccion(it.texto, it.color) { aviso = null } }
             if (datos != null) AvisoSinConexion(datos.desdeCopia, datos.pendientes) { recarga++ }
 
+            val activas = lista.filter { !esFinal(it.estado) }
+            val historial = lista.filter { esFinal(it.estado) }
             TituloSeccion(
-                "Mis solicitudes",
-                datos?.let { if (it.lista.isEmpty()) null else "${it.lista.size} en total" }
+                "Próximas pipas",
+                datos?.let { if (activas.isEmpty()) null else "${activas.size} en curso" }
             ) {
                 TextButton(onClick = { recarga++ }) {
                     AppIcon(Icono.ACTUALIZAR, AppColors.Accent, 16.dp)
@@ -126,8 +137,28 @@ fun CiudadanoScreen(
                         BotonColor("Pedir mi primera pipa", AppColors.Accent, onPedirPipa, icono = Icono.MAS)
                     }
                 } else {
-                    lista.forEach { s ->
+                    if (activas.isEmpty()) {
+                        Text("No tienes pipas en curso.", color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    activas.forEach { s ->
                         SolicitudCard(s, enabled = !trabajando, onCancelar = { porCancelar = s })
+                    }
+                    // El historial va en renglones cortos y plegado: antes cada pipa vieja ocupaba una tarjeta grande
+                    if (historial.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        TituloSeccion("Historial", "${historial.size} anteriores")
+                        Tarjeta {
+                            val visibles = if (verHistorial) historial else historial.take(3)
+                            visibles.forEachIndexed { i, s ->
+                                if (i > 0) HorizontalDivider(color = AppColors.Border, modifier = Modifier.padding(vertical = 10.dp))
+                                SolicitudFila(s)
+                            }
+                            if (historial.size > 3) {
+                                TextButton(onClick = { verHistorial = !verHistorial }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(if (verHistorial) "Ver menos" else "Ver todo (${historial.size})", color = AppColors.Accent, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -176,17 +207,14 @@ fun SolicitudCard(s: Solicitud, enabled: Boolean = true, onCancelar: (() -> Unit
                     Spacer(Modifier.width(4.dp))
                     Text("litros", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 3.dp))
                 }
-                Text("Pipa de agua", color = AppColors.TextMuted, style = MaterialTheme.typography.labelMedium)
+                Text("${formatDia(s.dia)} · ${s.hora} h", color = AppColors.TextMuted, style = MaterialTheme.typography.labelMedium)
             }
             StatusChip(etiquetaEstado(s.estado), color)
         }
         Spacer(Modifier.height(12.dp))
-        HorizontalDivider(color = AppColors.Border)
-        Spacer(Modifier.height(12.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             InfoRow(Icono.UBICACION, listOf(s.domicilio, s.colonia).filter { it.isNotBlank() }.joinToString(", "), fuerte = true)
             s.referencia?.takeIf { it.isNotBlank() }?.let { InfoRow(Icono.NOTA, "Referencia: $it") }
-            InfoRow(Icono.CALENDARIO, "${formatDia(s.dia)} · ${s.hora} h")
             s.repartidor?.takeIf { it.isNotBlank() && !esFinal(s.estado) }?.let { InfoRow(Icono.CAMION, "Repartidor: $it") }
             if (s.estado == EstadoSolicitud.ENTREGADA && s.litrosEntregados != null) {
                 InfoRow(Icono.CHECK, "Recibiste ${formatLitros(s.litrosEntregados)} L", color = AppColors.Green)
@@ -204,6 +232,103 @@ fun SolicitudCard(s: Solicitud, enabled: Boolean = true, onCancelar: (() -> Unit
             BotonSecundario("Cancelar solicitud", onCancelar, Modifier.fillMaxWidth(), color = AppColors.Red, enabled = enabled)
         }
     }
+}
+
+/** Renglón corto del historial: litros, fecha y estatus. */
+@Composable
+fun SolicitudFila(s: Solicitud) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${formatLitros(s.litrosEntregados ?: s.capacidadLitros)} L",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text("${formatDia(s.dia)} · ${s.domicilio}", color = AppColors.TextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        }
+        StatusChip(etiquetaEstado(s.estado), colorEstado(s.estado))
+    }
+}
+
+/** Avisos de la app (Fase 10): confirmaciones, cambios de estatus y cuenta. */
+@Composable
+fun AvisosScreen(session: LoginResponse, onBack: () -> Unit, onSessionExpired: () -> Unit) {
+    var avisos by remember { mutableStateOf<List<Notificacion>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var recarga by remember { mutableStateOf(0) }
+    LaunchedEffect(recarga) {
+        error = null
+        when (val r = obtenerAvisos(session.token)) {
+            is ApiResult.Ok -> {
+                avisos = r.valor
+                if (r.valor.any { !it.leida }) marcarAvisosLeidos(session.token)
+            }
+            ApiResult.SesionVencida -> onSessionExpired()
+            else -> error = r.mensajeDeError()
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        TopBarSecundaria("Avisos", "Lo que ha pasado con tus pipas y tu cuenta", onBack)
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val lista = avisos
+            when {
+                error != null && lista == null -> EstadoError(error!!) { recarga++ }
+                lista == null -> EstadoCargando("Buscando tus avisos...")
+                lista.isEmpty() -> EstadoVacio(Icono.GOTA, "Sin avisos", "Aquí verás cuando tu pipa se programe, vaya en camino o se entregue.")
+                else -> lista.forEach { a ->
+                    Tarjeta(borde = if (a.leida) AppColors.Border else AppColors.AccentLight) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(AppColors.AccentSoft), contentAlignment = Alignment.Center) {
+                                AppIcon(iconoDeAviso(a.tipo), AppColors.Accent, 18.dp)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(a.titulo, fontWeight = FontWeight.Bold)
+                                Text(a.texto, color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
+                                Spacer(Modifier.height(4.dp))
+                                Text(fechaHoraCorta(a.fecha), color = AppColors.TextMuted, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+fun iconoDeAviso(tipo: String): Icono = when (tipo) {
+    "SOLICITUD" -> Icono.CAMION
+    "PAGO" -> Icono.RECIBO
+    "CUENTA" -> Icono.PERFIL
+    "RESPALDO" -> Icono.NUBE_OFF
+    "ALERTA" -> Icono.ALERTA
+    else -> Icono.GOTA
+}
+
+/** "2026-11-05T02:05:00Z" (hora UTC del servidor) -> "04/11/2026 20:05", hora del centro de México (UTC-6, sin horario de verano). */
+fun fechaHoraCorta(iso: String): String {
+    val m = Regex("""(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})""").find(iso) ?: return iso
+    val partes = m.groupValues.drop(1).map { it.toInt() }
+    var anio = partes[0]
+    var mes = partes[1]
+    var dia = partes[2]
+    var hora = partes[3] - 6
+    val minuto = partes[4]
+    if (hora < 0) {
+        hora += 24
+        dia -= 1
+        if (dia == 0) {
+            mes -= 1
+            if (mes == 0) { mes = 12; anio -= 1 }
+            val bisiesto = (anio % 4 == 0 && anio % 100 != 0) || anio % 400 == 0
+            dia = when (mes) { 2 -> if (bisiesto) 29 else 28; 4, 6, 9, 11 -> 30; else -> 31 }
+        }
+    }
+    fun d2(n: Int) = n.toString().padStart(2, '0')
+    return "${d2(dia)}/${d2(mes)}/$anio ${d2(hora)}:${d2(minuto)}"
 }
 
 // =================================================================================================

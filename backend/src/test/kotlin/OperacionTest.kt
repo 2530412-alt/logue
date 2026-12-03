@@ -104,7 +104,11 @@ class OperacionTest {
         assertEquals(HttpStatusCode.Created, primero.status)
         assertEquals(HttpStatusCode.Conflict, pedir(tokenOf("vecino"), cuerpo).status)
         // Otra hora del mismo día sí está libre
-        assertEquals(HttpStatusCode.Created, pedir(tokenOf("vecino"), cuerpo.replace("11:00", "12:00")).status)
+        val otraHora = pedir(tokenOf("vecino"), cuerpo.replace("11:00", "12:00"))
+        assertEquals(HttpStatusCode.Created, otraHora.status)
+        // Fase 8: el vecino ya tiene pipa ese día; para cambiar de hora cancela la suya primero
+        val idVecino = otraHora.comoSolicitud(otraHora.bodyAsText()).id
+        assertEquals(HttpStatusCode.OK, patchJson("/solicitudes/$idVecino/cancelar", tokenOf("vecino")).status)
         // Si el primero cancela, el horario se libera
         val id = primero.comoSolicitud(primero.bodyAsText()).id
         assertEquals(HttpStatusCode.OK, patchJson("/solicitudes/$id/cancelar", tokenOf("ciudadano")).status)

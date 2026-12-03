@@ -115,6 +115,32 @@ class TablasDbTest {
     }
 
     @Test
+    fun `la papelera marca la fila, recuperar la quita y la base no acepta telefonos repetidos`() {
+        EmbeddedPostgres.start().use { pg ->
+            val url = pg.getJdbcUrl("postgres", "postgres")
+            TablasDb.iniciar(url, { listOf(ana, pedro) }, { emptyList() }, { emptyList() })
+            val repo = JsonUserRepository(TablasDb.usuarios())
+            assertNotNull(repo.remove("ana", "admin"))
+            assertEquals(setOf("pedro"), TablasDb.usuarios().map { it.username }.toSet())
+            // Recuperarla (volver a guardarla) le quita la marca, sin duplicarla
+            assertTrue(repo.add(ana))
+            assertEquals(setOf("ana", "pedro"), TablasDb.usuarios().map { it.username }.toSet())
+
+            // Fase 8: índice único de teléfono en la base
+            val repetido = runCatching {
+                DriverManager.getConnection(url).use { c ->
+                    c.createStatement().use {
+                        it.execute("INSERT INTO usuarios (clave, username, password_hash, rol, estado, telefono) VALUES ('otra', 'otra', 'x', 'CIUDADANO', 'ACTIVA', '7751234567')")
+                    }
+                }
+            }
+            assertTrue(repetido.isFailure, "la base rechaza un teléfono repetido")
+            assertNotNull(TablasDb.agregarCalle("Calle Nueva"))
+            assertTrue(TablasDb.callesOficiales().any { it.nombre == "Calle Nueva" })
+        }
+    }
+
+    @Test
     fun `si la migracion falla no queda nada a medias`() {
         EmbeddedPostgres.start().use { pg ->
             val url = pg.getJdbcUrl("postgres", "postgres")
