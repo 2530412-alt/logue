@@ -72,6 +72,12 @@ object Plataforma {
     /** Descarga un archivo de texto (CSV del reporte). `null` donde no se puede. */
     var descargarTexto: ((nombre: String, contenido: String) -> Unit)? = null
 
+    /**
+     * Solo página web: mapa real (OpenStreetMap / satélite) encima del lienzo, en el hueco de un ZonaWeb.
+     * [datos] es el JSON de las calles con su semáforo; [alElegir] recibe la calle que se tocó.
+     */
+    var mapaWeb: ((id: String, datos: String, alElegir: (String) -> Unit) -> Unit)? = null
+
     /** Abre el diálogo de impresión con un reporte en HTML (web). `null` donde no se puede. */
     var imprimirHtml: ((html: String) -> Unit)? = null
 

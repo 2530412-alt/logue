@@ -17,6 +17,9 @@ private fun jsUbicar(id: String, x: Double, y: Double, ancho: Double, alto: Doub
 private fun jsDescargar(nombre: String, contenido: String): Unit = js("window.aquago.descargar(nombre, contenido)")
 private fun jsImprimir(html: String): Unit = js("window.aquago.imprimir(html)")
 private fun jsFechaHora(): String = js("window.aquago.fechaHora()")
+private fun jsMapa(id: String, datos: String, alElegir: (String) -> Unit): Unit = js("window.aquago.mapa(id, datos, alElegir)")
+private fun jsAbrirMapa(lugar: String): Unit =
+    js("window.aquago.abrir('https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(lugar))")
 
 actual fun iniciarWeb() {
     // ?servidor=local, o la página abierta desde localhost -> backend de la computadora (localhost:8081)
@@ -38,4 +41,7 @@ actual fun iniciarWeb() {
     Plataforma.descargarTexto = { nombre, contenido -> jsDescargar(nombre, contenido) }
     Plataforma.imprimirHtml = { html -> jsImprimir(html) }
     Plataforma.fechaHoraLocal = { jsFechaHora() }
+    // Mapa real de Las Camelinas (Leaflet + OpenStreetMap/satélite) y «Abrir en Google Maps»
+    Plataforma.mapaWeb = { id, datos, alElegir -> jsMapa(id, datos, alElegir) }
+    Plataforma.abrirMapa = { lugar -> jsAbrirMapa(lugar) }
 }

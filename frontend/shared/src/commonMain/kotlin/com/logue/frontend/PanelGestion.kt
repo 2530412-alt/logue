@@ -179,13 +179,50 @@ internal fun diasEntre(desde: String, hasta: String): Int {
  * Mapa de Las Camelinas dibujado con los trazos reales de cada calle (coordenadas de OpenStreetMap
  * guardadas en el servidor). Cada calle se pinta con el color de su semáforo; al tocarla se elige.
  */
+/** Lo que recibe el mapa de la página web (aquago-web.js). */
+@kotlinx.serialization.Serializable
+private data class DatosMapa(val calles: List<EstadisticasCalle>, val seleccionada: String?)
+
+private val jsonMapa = kotlinx.serialization.json.Json { encodeDefaults = true }
+
 @Composable
 fun MapaCalles(
     calles: List<EstadisticasCalle>,
     seleccionada: String?,
     onSeleccion: (String) -> Unit,
+    alto: androidx.compose.ui.unit.Dp,
+    idWeb: String,
     modifier: Modifier = Modifier,
-    conNombres: Boolean = true
+    conNombres: Boolean = true,
+    /** `true` mientras hay un diálogo abierto: el mapa web (HTML) se dibuja encima de todo y lo taparía. */
+    oculto: Boolean = false
+) {
+    // En la página web: mapa real con calles y satélite (Leaflet + OpenStreetMap)
+    val mapaWeb = Plataforma.mapaWeb
+    if (mapaWeb != null) {
+        val datos = remember(calles, seleccionada) {
+            jsonMapa.encodeToString(DatosMapa.serializer(), DatosMapa(calles.filter { it.trazos.isNotEmpty() }, seleccionada))
+        }
+        val alElegir by rememberUpdatedState(onSeleccion)
+        LaunchedEffect(datos) { mapaWeb(idWeb, datos) { calle -> alElegir(calle) } }
+        if (oculto) {
+            Box(modifier.fillMaxWidth().height(alto).clip(RoundedCornerShape(16.dp)).background(AppColors.SurfaceAlt))
+        } else {
+            ZonaWeb(idWeb, alto, modifier)
+        }
+        return
+    }
+    MapaDibujado(calles, seleccionada, onSeleccion, modifier.fillMaxWidth().height(alto), conNombres)
+}
+
+/** Mapa dibujado con los trazos (para la app, donde no hay página web). */
+@Composable
+private fun MapaDibujado(
+    calles: List<EstadisticasCalle>,
+    seleccionada: String?,
+    onSeleccion: (String) -> Unit,
+    modifier: Modifier,
+    conNombres: Boolean
 ) {
     val conTrazo = calles.filter { it.trazos.isNotEmpty() }
     val medidor = rememberTextMeasurer()
@@ -404,7 +441,7 @@ fun SeccionInicio(session: LoginResponse, recarga: Int, ancha: Boolean, onSessio
                             TextButton(onClick = { onIr("CALLES") }) { Text("Abrir", color = AppColors.Accent) }
                         }
                         Spacer(Modifier.height(8.dp))
-                        MapaCalles(e.calles, elegida, { elegida = it }, Modifier.fillMaxWidth().height(260.dp), conNombres = false)
+                        MapaCalles(e.calles, elegida, { elegida = it }, alto = 260.dp, idWeb = "mapa-inicio", conNombres = false)
                         Spacer(Modifier.height(8.dp))
                         val sel = e.calles.firstOrNull { it.calle == elegida }
                         Text(
@@ -520,11 +557,18 @@ fun SeccionCalles(session: LoginResponse, recarga: Int, ancha: Boolean, onSessio
             val bloques = listOf<@Composable (Modifier) -> Unit>(
                 { mod ->
                     Tarjeta(mod) {
-                        TituloSeccion("Mapa", "Toca una calle para ver sus datos")
+                        TituloSeccion("Mapa", "Toca una calle para ver sus datos · arriba a la derecha cambias a satélite")
                         Spacer(Modifier.height(8.dp))
-                        MapaCalles(calles, elegida, { elegida = it }, Modifier.fillMaxWidth().height(if (ancha) 420.dp else 300.dp))
+                        MapaCalles(calles, elegida, { elegida = it }, alto = if (ancha) 420.dp else 300.dp, idWeb = "mapa-calles", oculto = agregar)
                         Spacer(Modifier.height(8.dp))
                         LeyendaMapa(e.umbralVerde, e.umbralAmarillo)
+                        TextButton(onClick = {
+                            Plataforma.abrirMapa((elegida?.let { "$it, " } ?: "") + "Las Camelinas, Santiago Tulantepec, Hidalgo")
+                        }) {
+                            AppIcon(Icono.MAPA, AppColors.Accent, 16.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (elegida != null) "Ver $elegida en Google Maps" else "Abrir Las Camelinas en Google Maps", color = AppColors.Accent)
+                        }
                     }
                 },
                 { mod ->

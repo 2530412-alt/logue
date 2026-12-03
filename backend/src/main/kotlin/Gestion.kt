@@ -290,6 +290,9 @@ class Gestion(
     env: Map<String, String> = System.getenv()
 ) {
     private val log = LoggerFactory.getLogger("Gestion")
+
+    /** Cómo se manda por correo un aviso del delegado (lo conecta Routing.kt con el servicio de correo). */
+    var correoDelegado: ((titulo: String, texto: String) -> Unit)? = null
     private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
 
     val bitacora = ColeccionJson(File(dir, "bitacora.json"), RegistroBitacora.serializer(), maximo = 5_000)
@@ -343,6 +346,14 @@ class Gestion(
             notificaciones.agregar(Notificacion(nuevoId(), para.trim().lowercase(), titulo, texto, tipo, ahora().toString()))
         } catch (e: Exception) {
             log.error("No se pudo guardar el aviso", e)
+        }
+        // Lo del delegado también le llega por correo (nueva cita, cuenta por revisar, entrega fallida...)
+        if (para == PARA_DELEGADO) {
+            try {
+                correoDelegado?.invoke(titulo, texto)
+            } catch (e: Exception) {
+                log.warn("No se pudo mandar el correo al delegado: ${e.message}")
+            }
         }
     }
 

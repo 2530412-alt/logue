@@ -47,6 +47,8 @@ fun Application.configureRouting(
 ) {
     // Servicio de correo (Correo.kt): avisos de solicitudes, cuenta aprobada, códigos y reportes
     val avisos = Avisos(integraciones.correos, users)
+    // Los avisos del delegado (nueva solicitud, cuenta por revisar...) también le llegan por correo
+    gestion.correoDelegado = { titulo, texto -> avisos.paraDelegados(titulo, texto) }
     routing {
         get("/") {
             call.respondText("Logue backend funcionando prueba")

@@ -194,12 +194,16 @@ private fun MenuLateral(
                     Text("Pipas para Las Camelinas", color = Color.White.copy(alpha = 0.78f), style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Spacer(Modifier.height(26.dp))
-            Seccion.entries.forEach { s ->
-                ElementoMenu(s.titulo, s.icono, s == actual) { onSeleccion(s) }
+            Spacer(Modifier.height(20.dp))
+            // Las secciones se desplazan si la ventana es baja: así la tarjeta de abajo (Mi cuenta / Salir)
+            // siempre queda visible. Antes, con 9 secciones, empujaban el botón «Salir» fuera de la pantalla.
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Seccion.entries.forEach { s ->
+                    ElementoMenu(s.titulo, s.icono, s == actual) { onSeleccion(s) }
+                }
+                ElementoMenu("Comprobantes de pago", Icono.RECIBO, false, onComprobantes)
             }
-            ElementoMenu("Comprobantes de pago", Icono.RECIBO, false, onComprobantes)
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(12.dp))
             // Tarjeta del usuario
             Column(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
@@ -248,7 +252,7 @@ private fun ElementoMenu(texto: String, icono: Icono, activo: Boolean, onClick: 
     Row(
         Modifier.fillMaxWidth().padding(vertical = 3.dp).clip(RoundedCornerShape(12.dp))
             .background(if (activo) AppColors.AccentLight else Color.Transparent)
-            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 12.dp),
+            .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         AppIcon(icono, if (activo) AppColors.AzulNoche else Color.White, 20.dp)

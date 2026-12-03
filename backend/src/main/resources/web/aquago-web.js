@@ -36,6 +36,21 @@
 
   var widgetCaptcha = null;
 
+  // ---- Mapa de calles (Leaflet + OpenStreetMap) ----
+  var mapas = {};
+  var LEAFLET = "https://unpkg.com/leaflet@1.9.4/dist/";
+  function cargarLeaflet() {
+    if (!document.querySelector('link[href="' + LEAFLET + 'leaflet.css"]')) {
+      var css = document.createElement("link");
+      css.rel = "stylesheet"; css.href = LEAFLET + "leaflet.css";
+      document.head.appendChild(css);
+    }
+    return cargarScript(LEAFLET + "leaflet.js");
+  }
+  var COLORES = { VERDE: "#14744A", AMARILLO: "#D08A00", ROJO: "#B3261E", SIN_DATOS: "#7C93AB" };
+  var NIVELES = { VERDE: "Al corriente", AMARILLO: "Intermedio", ROJO: "Con adeudos", SIN_DATOS: "Sin vecinos registrados" };
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
   window.aquago = {
     leer: function (k) { try { return window.localStorage.getItem("aquago:" + k); } catch (e) { return null; } },
     guardar: function (k, v) { try { window.localStorage.setItem("aquago:" + k, v); } catch (e) {} },
@@ -101,7 +116,62 @@
       el.style.width = (ancho / r) + "px";
       el.style.height = (alto / r) + "px";
       el.style.display = visible ? "flex" : "none";
+      // El mapa necesita saber que cambió de tamaño
+      if (mapas[id] && visible) setTimeout(function () { mapas[id].mapa.invalidateSize(); }, 30);
     },
+
+    // Mapa real (OpenStreetMap o satélite) con cada calle pintada con el color de su semáforo.
+    // datos = JSON {calles: [{calle, nivel, trazos, ciudadanos, cumplimiento, solicitudes, pendientes, atendidas}], seleccionada}
+    mapa: function (id, datos, alElegir) {
+      var info;
+      try { info = JSON.parse(datos); } catch (e) { return; }
+      cargarLeaflet().then(function () {
+        var el = capa(id);
+        el.style.borderRadius = "16px";
+        el.style.overflow = "hidden";
+        el.style.display = el.style.display || "none";
+        var m = mapas[id];
+        if (!m) {
+          var div = document.createElement("div");
+          div.style.width = "100%"; div.style.height = "100%";
+          el.innerHTML = ""; el.appendChild(div);
+          var calles = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 19, attribution: "&copy; OpenStreetMap"
+          });
+          var satelite = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+            maxZoom: 19, attribution: "Imágenes &copy; Esri"
+          });
+          var mapa = L.map(div, { layers: [calles], zoomControl: true });
+          L.control.layers({ "Calles": calles, "Satélite": satelite }, null, { position: "topright" }).addTo(mapa);
+          m = mapas[id] = { mapa: mapa, capa: L.layerGroup().addTo(mapa), ajustado: false, alElegir: alElegir };
+        }
+        m.alElegir = alElegir;
+        m.capa.clearLayers();
+        var limites = [];
+        (info.calles || []).forEach(function (c) {
+          if (!c.trazos || !c.trazos.length) return;
+          var elegida = c.calle === info.seleccionada;
+          var color = COLORES[c.nivel] || COLORES.SIN_DATOS;
+          var popup = "<b>" + esc(c.calle) + "</b><br>" + NIVELES[c.nivel] +
+            "<br>Vecinos: " + c.ciudadanos + (c.cumplimiento != null ? " · " + c.cumplimiento + " % al corriente" : "") +
+            "<br>Solicitudes: " + c.solicitudes + " (" + c.atendidas + " entregadas, " + c.pendientes + " pendientes)";
+          c.trazos.forEach(function (t) {
+            if (elegida) L.polyline(t, { color: "#062F5C", weight: 13, opacity: 0.9 }).addTo(m.capa);
+            var linea = L.polyline(t, { color: color, weight: elegida ? 8 : 6, opacity: 0.95 }).addTo(m.capa);
+            linea.bindPopup(popup);
+            linea.on("click", function () { if (m.alElegir) m.alElegir(c.calle); });
+            t.forEach(function (p) { limites.push(p); });
+          });
+        });
+        setTimeout(function () {
+          m.mapa.invalidateSize();
+          if (!m.ajustado && limites.length) { m.mapa.fitBounds(limites, { padding: [20, 20] }); m.ajustado = true; }
+        }, 50);
+      }).catch(function () { console.warn("No se pudo cargar el mapa"); });
+    },
+
+    // Abre una dirección en otra pestaña (por ejemplo, Google Maps)
+    abrir: function (url) { window.open(url, "_blank", "noopener"); },
 
     descargar: function (nombre, contenido) {
       var blob = new Blob(["﻿" + contenido], { type: "text/csv;charset=utf-8" });

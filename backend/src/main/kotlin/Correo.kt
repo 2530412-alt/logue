@@ -174,6 +174,22 @@ class Avisos(private val correos: Correos, private val users: UserRepository) {
         )
     }
 
+    /**
+     * Aviso por correo a la delegación: a cada cuenta de delegado (ADMIN) activa con correo verificado.
+     * Lo usan las notificaciones del delegado (nueva solicitud, cuenta por revisar, entrega fallida...).
+     */
+    fun paraDelegados(titulo: String, texto: String) {
+        users.all()
+            .filter { it.role == Roles.ADMIN && it.estado != EstadoCuenta.INACTIVA && it.correoVerificado && it.correo.isNotBlank() }
+            .forEach { d ->
+                correos.enviar(
+                    d.correo,
+                    "AquaGo: $titulo",
+                    plantilla(titulo, "<p>${escaparHtml(texto)}</p><p style=\"color:#64748B\">Revísalo en el panel del delegado de AquaGo.</p>")
+                )
+            }
+    }
+
     /** Cambio de estatus de una solicitud: se avisa al ciudadano dueño. */
     fun solicitudActualizada(s: Solicitud) {
         val user = users.find(s.username) ?: return

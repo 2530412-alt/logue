@@ -209,6 +209,24 @@ class GestionTest {
     }
 
     @Test
+    fun `al delegado le llega un correo cuando alguien agenda una pipa`() = testApplication {
+        val correos = RecordingCorreos()
+        val users = JsonUserRepository(
+            listOf(
+                User("ciudadano", testPasswordHash(), Roles.CIUDADANO),
+                User("operador", testPasswordHash(), Roles.OPERADOR),
+                User("admin", testPasswordHash(), Roles.ADMIN, correo = "delegado@correo.mx", correoVerificado = true)
+            )
+        )
+        setupAquaGo(users = users, integraciones = Integraciones(correos = correos))
+        val cuerpo = """{"dia":"$diaValido","hora":"10:00","capacidadLitros":1000,"domicilio":"Calle Gardenia 12"}"""
+        assertEquals(HttpStatusCode.Created, postJson("/solicitudes", tokenOf("ciudadano"), cuerpo).status)
+        val correo = correos.enviados.single { it.para == "delegado@correo.mx" }
+        assertTrue(correo.asunto.contains("Nueva solicitud"))
+        assertTrue(correo.html.contains("Calle Gardenia 12"))
+    }
+
+    @Test
     fun `la portada recibe un resumen publico sin datos personales`() = testApplication {
         setupAquaGo()
         val res = client.get("/publico/resumen")
