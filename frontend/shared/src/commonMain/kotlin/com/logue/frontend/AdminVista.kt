@@ -29,7 +29,7 @@ fun filtrarSolicitudes(lista: List<Solicitud>, filtro: FiltroSolicitudes, texto:
     return lista
         .filter { coincideFiltro(it, filtro) }
         .filter {
-            t.isEmpty() || listOfNotNull(it.username, it.domicilio, it.colonia, it.repartidor, it.referencia, it.id)
+            t.isEmpty() || listOfNotNull(it.username, it.domicilio, it.colonia, it.repartidor, it.referencia, it.id, it.folio)
                 .any { campo -> campo.lowercase().contains(t) }
         }
         .sortedWith(

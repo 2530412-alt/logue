@@ -123,6 +123,11 @@ data class Solicitud(
     val orden: Int? = null,
     val creadaEn: String? = null,
     val actualizadoEn: String? = null,
+    // Planeación: folio de la cita, pipa y litros semanales de la familia (opcionales con un servidor anterior)
+    val folio: String? = null,
+    val pipa: Int? = null,
+    val integrantes: Int? = null,
+    val litrosSemanales: Int? = null,
     /** Solo en el teléfono: el cambio todavía no llega al servidor (se hizo sin conexión). */
     val pendienteSync: Boolean = false,
     // Puntos 14 y 17: solo en la ruta del repartidor

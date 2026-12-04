@@ -20,6 +20,9 @@ kotlin {
         }
     }
 
+    // Aplicación de escritorio del delegado (DEF-01): la misma app, conectada a la misma API y base de datos
+    jvm("desktop")
+
     js {
         browser()
         binaries.executable()
@@ -87,6 +90,11 @@ kotlin {
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+        }
+        val desktopMain by getting {
+            dependencies {
+                implementation("io.ktor:ktor-client-okhttp:3.6.0")
+            }
         }
         iosMain.dependencies {
             implementation("io.ktor:ktor-client-darwin:3.6.0")

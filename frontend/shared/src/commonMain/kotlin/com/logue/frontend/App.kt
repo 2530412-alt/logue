@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 /** Pantallas que se ven antes de iniciar sesión. */
@@ -66,6 +67,13 @@ fun App() {
         }
         val backToLogin = { authScreen = AuthScreen.LOGIN }
         val current = session
+        val scope = rememberCoroutineScope()
+        // Con sesión: se guardan los parámetros de las pipas y se registra el teléfono para las notificaciones push
+        LaunchedEffect(current?.token) {
+            val s = current ?: return@LaunchedEffect
+            obtenerParametros(s.token)
+            Plataforma.obtenerTokenPush?.invoke { tokenPush -> scope.launch { registrarTokenPush(s.token, tokenPush) } }
+        }
 
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -74,7 +82,7 @@ fun App() {
         ) {
             Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
                 // El panel web del delegado usa toda la pantalla (menú lateral + contenido)
-                val anchoMaximo = if (Plataforma.esWeb && current?.role == Roles.ADMIN && sub == SubScreen.HOME) 1600.dp else ANCHO_MAXIMO_CONTENIDO
+                val anchoMaximo = if (Plataforma.esPanel && current?.role == Roles.ADMIN && sub == SubScreen.HOME) 1600.dp else ANCHO_MAXIMO_CONTENIDO
                 Box(Modifier.widthIn(max = anchoMaximo).fillMaxSize()) {
                     if (current == null) {
                         when (authScreen) {
@@ -114,7 +122,7 @@ fun App() {
                             current.role == Roles.ADMIN && Plataforma.esAppMovil ->
                                 AdminSoloWebScreen(current, logout)
                             // Y la página web es solo para el delegado
-                            current.role != Roles.ADMIN && Plataforma.esWeb ->
+                            current.role != Roles.ADMIN && Plataforma.esPanel ->
                                 SoloDelegadoWebScreen(current, logout)
                             sub == SubScreen.PEDIR_PIPA && current.role == Roles.CIUDADANO ->
                                 PedirPipaScreen(
@@ -128,9 +136,12 @@ fun App() {
                             sub == SubScreen.PERFIL ->
                                 PerfilScreen(current, onBack = home, onSessionExpired = sessionExpired)
                             sub == SubScreen.PAGOS ->
-                                PagosPredialesScreen(current, onBack = home, onSessionExpired = sessionExpired)
+                                PagosPredialesScreen(
+                                    current, onBack = home, onSessionExpired = sessionExpired,
+                                    onRegistrar = if (current.role == Roles.CIUDADANO) ({ sub = SubScreen.PAGO_PREDIAL }) else null
+                                )
                             sub == SubScreen.PAGO_PREDIAL && current.role == Roles.CIUDADANO ->
-                                PagoPredialScreen(current, onBack = home, onSessionExpired = sessionExpired)
+                                PagoPredialScreen(current, onBack = { sub = SubScreen.PAGOS }, onSessionExpired = sessionExpired)
                             current.role == Roles.CIUDADANO -> CiudadanoScreen(
                                 current, logout,
                                 onPagoPredial = { sub = SubScreen.PAGO_PREDIAL },

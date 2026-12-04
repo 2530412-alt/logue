@@ -46,7 +46,11 @@ fun Application.configureRouting(
     integraciones: Integraciones = Integraciones(),
     gestion: Gestion = Gestion(dataDir(), users, solicitudes, pagos, clock),
     /** Punto 14: asignar repartidor solo al crear la solicitud (en el servidor real sí; en las pruebas se elige). */
-    asignacionAutomatica: Boolean = false
+    asignacionAutomatica: Boolean = false,
+    /** Cálculo de litros, pipas y viajes (Planeacion.kt). */
+    parametros: ParametrosStore = ParametrosStore(),
+    /** Notificaciones push con Firebase (Push.kt); `null` si no está configurado. */
+    push: PushFirebase? = null
 ) {
     val repartidores = Repartidores(gestion.dir, users, solicitudes, gestion, clock)
     // Servicio de correo (Correo.kt): avisos de solicitudes, cuenta aprobada, códigos y reportes
@@ -54,6 +58,12 @@ fun Application.configureRouting(
     // Los avisos del delegado (nueva solicitud, cuenta por revisar...) también le llegan por correo
     gestion.correoDelegado = { titulo, texto -> avisos.paraDelegados(titulo, texto) }
     gestion.correoCuentaActivada = { user -> avisos.cuentaActivada(user) }
+    // Cada aviso de la app también se manda como notificación push al teléfono (si Firebase está configurado)
+    val tokensPush = TokensPush(java.io.File(dataDir(), "tokens_push.json"))
+    if (push != null) {
+        push.alTokenInvalido = { tokensPush.quitar(it) }
+        gestion.pushAviso = { para, titulo, texto -> push.enviar(tokensPush.de(para), titulo, texto) }
+    }
     routing {
         get("/") {
             call.respondText("Logue backend funcionando prueba")
@@ -155,7 +165,11 @@ fun Application.configureRouting(
             correoAutenticadas(users, solicitudes, integraciones, avisos, clock)
             solicitudesRoutes(solicitudes, clock) { repartidores.enriquecer(it) }
             // Integracion AquaGo: pedir/cancelar pipa, asignar rutas, cerrar entregas, /sync y usuarios (Operacion.kt)
-            operacionRoutes(solicitudes, users, syncLog, clock, avisos, gestion, repartidores, asignacionAutomatica)
+            operacionRoutes(solicitudes, users, syncLog, clock, avisos, gestion, repartidores, asignacionAutomatica, parametros)
+            // Cálculo de litros semanales, planeación en pipas, parámetros y reasignación de pipa (Planeacion.kt)
+            planeacionRoutes(solicitudes, parametros, gestion, clock)
+            // Registro del teléfono para notificaciones push (Push.kt)
+            pushRoutes(tokensPush)
             // Punto 14: repartidores, disponibilidad y ubicación (Repartidores.kt)
             repartidoresRoutes(repartidores, users, gestion)
             // Tablero, estadísticas por calle, papelera, respaldos, bitácora y avisos (GestionRoutes.kt)

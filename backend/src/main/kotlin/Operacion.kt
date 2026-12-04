@@ -70,7 +70,9 @@ data class NuevaSolicitud(
     val domicilio: String? = null,
     val colonia: String? = null,
     val referencia: String? = null,
-    val notas: String? = null
+    val notas: String? = null,
+    /** Personas que viven en la casa: con ellas se calculan los litros semanales de la familia (RF-017). */
+    val integrantes: Int? = null
 )
 
 /** `PATCH /solicitudes/{id}/asignar` (delegado). */
@@ -88,7 +90,11 @@ data class CambioEntrega(
     val estado: String,
     val litrosEntregados: Int? = null,
     val observacion: String? = null,
-    val actualizadoEn: String? = null
+    val actualizadoEn: String? = null,
+    /** Folio de la cita que el repartidor escribe al confirmar la entrega (RF-024). */
+    val folio: String? = null,
+    /** Pipa con la que se hizo la entrega (RF-024). */
+    val pipa: Int? = null
 )
 
 /** Un cambio hecho sin conexión: CREAR_SOLICITUD, CANCELAR_SOLICITUD o ACTUALIZAR_ENTREGA. */
@@ -179,7 +185,9 @@ private val ID_VALIDO = Regex("^[A-Za-z0-9-]{1,64}$")
 class Operaciones(
     private val solicitudes: SolicitudStore,
     private val users: UserRepository,
-    private val clock: Clock
+    private val clock: Clock,
+    /** Parámetros del cálculo de litros y de las pipas (Planeacion.kt). */
+    private val parametros: ParametrosStore = ParametrosStore()
 ) {
     private fun hoy(): LocalDate = LocalDate.now(clock.withZone(appZone()))
 
@@ -252,6 +260,9 @@ class Operaciones(
             ?: req.colonia?.trim()?.takeIf { it.isNotEmpty() } ?: usuario?.colonia?.takeIf { it.isNotBlank() } ?: COLONIA_AUTORIZADA
         val referencia = req.referencia?.trim()?.takeIf { it.isNotEmpty() }
         val notas = req.notas?.trim()?.takeIf { it.isNotEmpty() }
+        if (req.integrantes != null && req.integrantes !in 1..30) {
+            return error(HttpStatusCode.BadRequest, "Escribe cuántas personas viven en tu casa (1 a 30)")
+        }
         when {
             domicilio.isBlank() -> return error(HttpStatusCode.BadRequest, "Escribe la calle y el número del domicilio")
             domicilio.length > 120 -> return error(HttpStatusCode.BadRequest, "La calle es demasiado larga")
@@ -260,6 +271,7 @@ class Operaciones(
             (notas?.length ?: 0) > 200 -> return error(HttpStatusCode.BadRequest, "Las notas son demasiado largas")
         }
         val momento = ahora()
+        val p = parametros.get()
         val nueva = Solicitud(
             id = id,
             username = usuario?.username ?: username,
@@ -272,7 +284,12 @@ class Operaciones(
             referencia = referencia,
             notas = notas,
             creadaEn = momento,
-            actualizadoEn = momento
+            actualizadoEn = momento,
+            // RF-018: folio único de la cita; RF-019: pipa con menos carga ese día; RF-017: litros de la familia
+            folio = siguienteFolio(solicitudes.all(), dia.year),
+            pipa = Planeador.pipaParaNueva(solicitudes.all().filter { it.dia == dia.toString() }, p),
+            integrantes = req.integrantes,
+            litrosSemanales = req.integrantes?.let { litrosSemanales(it, p) }
         )
         solicitudes.add(nueva)
         return Resultado(HttpStatusCode.Created, solicitud = nueva)
@@ -351,7 +368,16 @@ class Operaciones(
         if (litros != null && litros !in 0..99_999) return error(HttpStatusCode.BadRequest, "Litros entregados no válidos")
         val observacion = req.observacion?.trim()?.takeIf { it.isNotEmpty() }
         if ((observacion?.length ?: 0) > 200) return error(HttpStatusCode.BadRequest, "La observación es demasiado larga")
+        // RF-024: al confirmar la entrega, el folio escrito debe ser el de la cita
+        val folioEscrito = req.folio?.trim()?.takeIf { it.isNotEmpty() }
+        if (estado == EstadoSolicitud.ENTREGADA && folioEscrito != null && s.folio != null && !folioEscrito.equals(s.folio, ignoreCase = true)) {
+            return error(HttpStatusCode.BadRequest, "El folio no coincide con el de la cita")
+        }
+        if (req.pipa != null && parametros.get().pipas.none { it.numero == req.pipa }) {
+            return error(HttpStatusCode.BadRequest, "Esa pipa no existe")
+        }
         val nueva = s.copy(
+            pipa = req.pipa ?: s.pipa,
             estado = estado,
             litrosEntregados = when (estado) {
                 EstadoSolicitud.ENTREGADA -> litros ?: s.capacidadLitros
@@ -381,7 +407,8 @@ class Operaciones(
                         domicilio = p.texto("domicilio") ?: p.texto("direccion"),
                         colonia = p.texto("colonia"),
                         referencia = p.texto("referencia"),
-                        notas = p.texto("notas")
+                        notas = p.texto("notas"),
+                        integrantes = p.entero("integrantes")
                     ),
                     tolerarDiasPasados = 2
                 )
@@ -396,7 +423,9 @@ class Operaciones(
                         estado = p.texto("estado").orEmpty(),
                         litrosEntregados = p.entero("litrosEntregados"),
                         observacion = p.texto("observacion"),
-                        actualizadoEn = p.texto("actualizadoEn")
+                        actualizadoEn = p.texto("actualizadoEn"),
+                        folio = p.texto("folio"),
+                        pipa = p.entero("pipa")
                     )
                 )
             }
@@ -440,9 +469,10 @@ fun Route.operacionRoutes(
     avisos: Avisos? = null,
     gestion: Gestion? = null,
     repartidores: Repartidores? = null,
-    asignacionAutomatica: Boolean = false
+    asignacionAutomatica: Boolean = false,
+    parametros: ParametrosStore = ParametrosStore()
 ) {
-    val ops = Operaciones(solicitudes, users, clock)
+    val ops = Operaciones(solicitudes, users, clock, parametros)
     val sistema = Session("sistema", Roles.ADMIN)
 
     /**

@@ -49,6 +49,12 @@ object Plataforma {
     /** `true` en la app de teléfono: ahí el delegado no tiene acceso (su panel es la página web). */
     var esAppMovil: Boolean = false
 
+    /** `true` en la aplicación de escritorio (PlataformaEscritorio): como la web, es solo para el delegado. */
+    var esEscritorio: Boolean = false
+
+    /** Web o escritorio: el panel del delegado. */
+    val esPanel: Boolean get() = esWeb || esEscritorio
+
     // ---------------- Solo página web (WebPlataforma.kt en jsMain y wasmJsMain) ----------------
 
     /** `true` en el navegador: la página web es solo para el delegado. */
@@ -86,6 +92,12 @@ object Plataforma {
 
     /** Abre el diálogo de impresión con un reporte en HTML (web). `null` donde no se puede. */
     var imprimirHtml: ((html: String) -> Unit)? = null
+
+    /**
+     * Notificaciones push (solo Android con Firebase configurado): entrega el token del teléfono para que
+     * el servidor le mande avisos aunque la app esté cerrada. `null` donde no hay push.
+     */
+    var obtenerTokenPush: ((alTener: (String) -> Unit) -> Unit)? = null
 
     /** Fecha y hora local para el encabezado de los reportes («27/11/2026 21:40»). */
     var fechaHoraLocal: () -> String = { formatDia(fechaUtc(0)) }

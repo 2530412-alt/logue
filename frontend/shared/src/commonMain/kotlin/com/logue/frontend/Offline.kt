@@ -313,6 +313,7 @@ object Offline {
                             conId.colonia?.let { put("colonia", it) }
                             conId.referencia?.let { put("referencia", it) }
                             conId.notas?.let { put("notas", it) }
+                            conId.integrantes?.let { put("integrantes", it) }
                         },
                         creadaEn = ahoraIso()
                     )
@@ -374,6 +375,8 @@ object Offline {
                     put("estado", conHora.estado)
                     conHora.litrosEntregados?.let { put("litrosEntregados", it) }
                     conHora.observacion?.let { put("observacion", it) }
+                    conHora.folio?.let { put("folio", it) }
+                    conHora.pipa?.let { put("pipa", it) }
                     put("actualizadoEn", conHora.actualizadoEn)
                 },
                 creadaEn = conHora.actualizadoEn.orEmpty()
