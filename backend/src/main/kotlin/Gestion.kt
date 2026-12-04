@@ -532,7 +532,11 @@ class Gestion(
     /** Pone el registro de vuelta. Devuelve el motivo si no se pudo (por ejemplo, ya existe otro igual). */
     private fun regresar(e: ElementoPapelera): String? = when (e.tipo) {
         "SOLICITUD" -> {
-            val s = json.decodeFromString(Solicitud.serializer(), e.datos)
+            val guardada = json.decodeFromString(Solicitud.serializer(), e.datos)
+            // Mientras estuvo en la papelera, una cita nueva pudo recibir su mismo folio: entonces se le da uno nuevo
+            val s = if (guardada.folio != null && solicitudes.all().any { it.folio == guardada.folio && it.id != guardada.id }) {
+                guardada.copy(folio = siguienteFolio(solicitudes.all(), guardada.dia.take(4).toIntOrNull() ?: java.time.LocalDate.now().year))
+            } else guardada
             if (solicitudes.find(s.id) != null) "La solicitud «${e.resumen}» ya existe" else { solicitudes.add(s); null }
         }
         "USUARIO" -> {

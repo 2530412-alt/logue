@@ -81,6 +81,23 @@ class GestionTest {
     // ---------------- Fase 7 y 9 ----------------
 
     @Test
+    fun `al recuperar una cita cuyo folio ya tomo otra, recibe un folio nuevo`() = testApplication {
+        val store = SolicitudStore(initial = listOf(solicitud("s1", "ciudadano", EstadoSolicitud.RECIBIDA).copy(folio = "AG-2026-00001")))
+        setupAquaGo(solicitudes = store)
+        val admin = tokenOf("admin")
+
+        assertEquals(HttpStatusCode.OK, postJson("/solicitudes/s1/eliminar", admin).status)
+        // Mientras s1 está en la papelera, una cita nueva recibe el mismo folio
+        store.add(solicitud("s2", "vecino", EstadoSolicitud.RECIBIDA).copy(folio = "AG-2026-00001"))
+
+        val elemento = json.decodeFromString<List<ElementoPapelera>>(client.get("/papelera") { bearerAuth(admin) }.bodyAsText()).single()
+        val rec = json.decodeFromString<ResultadoRecuperar>(postJson("/papelera/recuperar", admin, """{"ids":["${elemento.id}"]}""").bodyAsText())
+        assertEquals(1, rec.recuperados)
+        assertEquals("AG-2026-00001", store.find("s2")?.folio)
+        assertEquals("AG-2026-00002", store.find("s1")?.folio)
+    }
+
+    @Test
     fun `eliminar manda a la papelera, deja bitacora y se puede recuperar sin duplicar`() = testApplication {
         val store = SolicitudStore(initial = listOf(solicitud("s1", "ciudadano", EstadoSolicitud.RECIBIDA)))
         setupAquaGo(solicitudes = store)
