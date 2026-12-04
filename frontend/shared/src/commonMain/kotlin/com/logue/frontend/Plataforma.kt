@@ -49,6 +49,12 @@ object Plataforma {
     /** `true` en la app de teléfono: ahí el delegado no tiene acceso (su panel es la página web). */
     var esAppMovil: Boolean = false
 
+    /** `true` en la aplicación de escritorio (PlataformaEscritorio): como la web, es solo para el delegado. */
+    var esEscritorio: Boolean = false
+
+    /** Web o escritorio: el panel del delegado. */
+    val esPanel: Boolean get() = esWeb || esEscritorio
+
     // ---------------- Solo página web (WebPlataforma.kt en jsMain y wasmJsMain) ----------------
 
     /** `true` en el navegador: la página web es solo para el delegado. */

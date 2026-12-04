@@ -20,7 +20,13 @@ import kotlinx.coroutines.launch
  * quien solo lo que le corresponde (`GET /pagos-prediales` y `/pagos-prediales/{id}/foto`).
  */
 @Composable
-fun PagosPredialesScreen(session: LoginResponse, onBack: () -> Unit, onSessionExpired: () -> Unit = onBack) {
+fun PagosPredialesScreen(
+    session: LoginResponse,
+    onBack: () -> Unit,
+    onSessionExpired: () -> Unit = onBack,
+    /** Solo ciudadano: abre «Registrar pago». Así registrar y consultar pagos quedan en una sola opción del menú. */
+    onRegistrar: (() -> Unit)? = null
+) {
     val esDelegado = session.role == Roles.ADMIN
     var recarga by remember { mutableStateOf(0) }
     var abierto by remember { mutableStateOf<PagoPredialResponse?>(null) }
@@ -66,6 +72,7 @@ fun PagosPredialesScreen(session: LoginResponse, onBack: () -> Unit, onSessionEx
             onBack = onBack
         )
         aviso?.let { AvisoAccion(it.texto, it.color) { aviso = null } }
+        if (!esDelegado && onRegistrar != null) PrimaryButton("Registrar pago predial", onClick = onRegistrar)
 
         (estado as? Carga.Lista)?.datos?.let { e ->
             Tarjeta(borde = if (e.alCorriente) AppColors.Green else AppColors.Yellow) {

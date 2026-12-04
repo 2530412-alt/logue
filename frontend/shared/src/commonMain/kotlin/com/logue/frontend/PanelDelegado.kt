@@ -31,20 +31,36 @@ import kotlinx.coroutines.launch
  *  - Reportes: calculados con las solicitudes; se pueden descargar (CSV) o mandar al correo.
  */
 
-private enum class Seccion(val titulo: String, val icono: Icono) {
+/**
+ * Menú agrupado: antes eran 12 secciones sueltas; ahora son 6 grupos y cada grupo muestra sus
+ * pestañas arriba del contenido. Ninguna función se quitó: solo cambió dónde se encuentra.
+ */
+private enum class Grupo(val titulo: String, val icono: Icono) {
     INICIO("Inicio", Icono.INICIO),
-    SOLICITUDES("Solicitudes", Icono.GOTA),
-    RUTAS("Rutas del día", Icono.CAMION),
-    PLANEACION("Planeación de pipas", Icono.CALENDARIO),
-    REPARTIDORES("Repartidores", Icono.PERSONA),
+    OPERACION("Solicitudes y entregas", Icono.GOTA),
+    PERSONAS("Usuarios", Icono.PERSONA),
     CALLES("Calles y mapa", Icono.MAPA),
-    USUARIOS("Usuarios", Icono.PERSONA),
-    DOMICILIOS("Domicilios", Icono.UBICACION),
     REPORTES("Reportes", Icono.GRAFICA),
-    RESPALDOS("Respaldos", Icono.RESPALDO),
-    PAPELERA("Papelera", Icono.PAPELERA),
-    BITACORA("Bitácora", Icono.LISTA)
+    SISTEMA("Respaldos y bitácora", Icono.RESPALDO)
 }
+
+/** Cada pantalla del panel y el grupo del menú donde vive. */
+private enum class Seccion(val titulo: String, val grupo: Grupo) {
+    INICIO("Inicio", Grupo.INICIO),
+    SOLICITUDES("Solicitudes", Grupo.OPERACION),
+    RUTAS("Rutas del día", Grupo.OPERACION),
+    PLANEACION("Planeación de pipas", Grupo.OPERACION),
+    USUARIOS("Cuentas", Grupo.PERSONAS),
+    REPARTIDORES("Repartidores", Grupo.PERSONAS),
+    DOMICILIOS("Cambios de domicilio", Grupo.PERSONAS),
+    CALLES("Calles y mapa", Grupo.CALLES),
+    REPORTES("Reportes", Grupo.REPORTES),
+    RESPALDOS("Respaldos", Grupo.SISTEMA),
+    PAPELERA("Papelera", Grupo.SISTEMA),
+    BITACORA("Bitácora", Grupo.SISTEMA)
+}
+
+private fun Grupo.secciones() = Seccion.entries.filter { it.grupo == this }
 
 @Composable
 fun PanelDelegado(
@@ -94,27 +110,35 @@ fun PanelDelegado(
         val ancha = maxWidth >= 900.dp
         Row(Modifier.fillMaxSize()) {
             if (ancha) {
-                MenuLateral(seccion, session.username, onSeleccion = { seccion = it }, onPerfil, onComprobantes, onLogout)
+                MenuLateral(seccion.grupo, session.username, onSeleccion = { seccion = it.secciones().first() }, onPerfil, onComprobantes, onLogout)
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(if (ancha) 28.dp else 16.dp)) {
                 if (!ancha) {
                     EncabezadoAngosto(session.username, onPerfil, onComprobantes, onLogout)
                     Spacer(Modifier.height(12.dp))
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Seccion.entries.forEach { s ->
-                            FiltroChip(s.titulo, seccion == s) { seccion = s }
+                        Grupo.entries.forEach { g ->
+                            FiltroChip(g.titulo, seccion.grupo == g) { seccion = g.secciones().first() }
                         }
                     }
                     Spacer(Modifier.height(16.dp))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(seccion.titulo, style = if (ancha) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
+                        Text(seccion.grupo.titulo, style = if (ancha) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.ExtraBold)
                         Text("Hoy es ${formatDia(Plataforma.fechaLocal(0))}. Esto es lo que necesita tu atención en Las Camelinas.", color = AppColors.TextMuted)
                     }
                     BotonSecundario("Actualizar", { recarga++ }, icono = Icono.ACTUALIZAR)
                 }
                 Spacer(Modifier.height(16.dp))
+                // Pestañas del grupo (solo si tiene más de una pantalla)
+                val pestanas = seccion.grupo.secciones()
+                if (pestanas.size > 1) {
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pestanas.forEach { p -> FiltroChip(p.titulo, seccion == p) { seccion = p } }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                }
                 aviso?.let {
                     AvisoAccion(it.texto, it.color) { aviso = null }
                     Spacer(Modifier.height(12.dp))
@@ -179,9 +203,9 @@ fun PanelDelegado(
 
 @Composable
 private fun MenuLateral(
-    actual: Seccion,
+    actual: Grupo,
     usuario: String,
-    onSeleccion: (Seccion) -> Unit,
+    onSeleccion: (Grupo) -> Unit,
     onPerfil: () -> Unit,
     onComprobantes: () -> Unit,
     onLogout: () -> Unit
@@ -207,8 +231,8 @@ private fun MenuLateral(
             // Las secciones se desplazan si la ventana es baja: así la tarjeta de abajo (Mi cuenta / Salir)
             // siempre queda visible. Antes, con 9 secciones, empujaban el botón «Salir» fuera de la pantalla.
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-                Seccion.entries.forEach { s ->
-                    ElementoMenu(s.titulo, s.icono, s == actual) { onSeleccion(s) }
+                Grupo.entries.forEach { g ->
+                    ElementoMenu(g.titulo, g.icono, g == actual) { onSeleccion(g) }
                 }
                 ElementoMenu("Comprobantes de pago", Icono.RECIBO, false, onComprobantes)
             }

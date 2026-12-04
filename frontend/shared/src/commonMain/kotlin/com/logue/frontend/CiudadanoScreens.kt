@@ -99,8 +99,8 @@ fun CiudadanoScreen(
             onAvisos = onAvisos,
             acciones = listOf(
                 AccionMenu("Mi perfil", Icono.PERFIL, onPerfil),
-                AccionMenu("Registrar pago predial", Icono.RECIBO, onPagoPredial),
-                AccionMenu("Mis pagos prediales", Icono.NOTA, onHistorialPagos),
+                // Registrar y consultar pagos están en la misma pantalla («Registrar pago predial» va arriba)
+                AccionMenu("Mis pagos prediales", Icono.RECIBO, onHistorialPagos),
                 AccionMenu("Cerrar sesión", Icono.SALIR, onLogout, peligrosa = true)
             )
         ) {

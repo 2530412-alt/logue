@@ -267,7 +267,7 @@ fun LoginScreen(
             }
             // Registro de ciudadanos (repartidores y administradores los da de alta el delegado).
             // La página web es solo para el delegado, así que ahí no se ofrece.
-            if (!esWeb) {
+            if (!Plataforma.esPanel) {
                 Spacer(Modifier.height(14.dp))
                 Text("¿Vives en Las Camelinas y no tienes cuenta?", color = AppColors.TextMuted, style = MaterialTheme.typography.bodyMedium)
                 TextButton(onClick = onCreateAccount, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp)) {

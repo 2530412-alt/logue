@@ -148,7 +148,8 @@ fun PortadaScreen(onRegistrarme: () -> Unit, onEntrar: () -> Unit) {
     var resumen by remember { mutableStateOf<ResumenPublico?>(null) }
     // Además del dato, despierta al servidor (Render gratuito) mientras la persona lee
     LaunchedEffect(Unit) { resumen = obtenerResumenPublico() }
-    val esWeb = Plataforma.esWeb
+    // En la web y en la aplicación de escritorio la portada es la del panel del delegado
+    val esWeb = Plataforma.esPanel
 
     BoxWithConstraints(Modifier.fillMaxSize().background(AppColors.Background)) {
         val ancha = maxWidth >= 860.dp
