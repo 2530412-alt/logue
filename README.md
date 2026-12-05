@@ -1,5 +1,28 @@
 # AquaGo · App móvil con inicio de sesión por roles
 
+> ## Actividad integradora · Aplicación web de AquaGo
+>
+> **Web publicada:** https://logue-backend.onrender.com/web/ (el primer acceso puede tardar ~1 min mientras Render despierta el servidor)
+>
+> La aplicación web es el **panel del delegado** de la colonia Las Camelinas: recibe las solicitudes de pipa de los
+> ciudadanos, las asigna a repartidores, valida el pago predial y genera reportes.
+>
+> | Requisito | Cómo se cumple | Dónde está |
+> |---|---|---|
+> | **Aplicación monolítica** | Un solo servidor **Ktor** entrega la página web (`/web`) y la API REST, con una sola base de datos **PostgreSQL** y un solo despliegue (Docker en Render) | [`backend/`](backend), [`Dockerfile`](Dockerfile), ruta `/web` en [`Routing.kt`](backend/src/main/kotlin/Routing.kt) |
+> | **Autenticación de terceros (Google)** | Botón «Iniciar sesión con Google» (Google Identity Services). El servidor valida la firma del ID token con las llaves públicas de Google y entra a la cuenta de AquaGo con ese correo. Además, reCAPTCHA v2 en el login | [`Google.kt`](backend/src/main/kotlin/Google.kt), [`CorreoGoogleRoutes.kt`](backend/src/main/kotlin/CorreoGoogleRoutes.kt), [`aquago-web.js`](backend/src/main/resources/web/aquago-web.js) |
+> | **Servicio de correo** | API de **Brevo**: código para verificar el correo, código para recuperar la contraseña, avisos de la pipa (programada, en camino, entregada, cancelada), aviso al delegado cuando alguien agenda y reporte de entregas | [`Correo.kt`](backend/src/main/kotlin/Correo.kt) |
+> | **Personalización acorde al contexto** | Calles reales de Las Camelinas (CP 43767), validación del recibo de predial, folio de cita `AG-AAAA-NNNNN`, regla de agendar con 3 días de anticipación, colores de estatus | [`Calles.kt`](backend/src/main/kotlin/Calles.kt), [`Predial.kt`](backend/src/main/kotlin/Predial.kt), [`PanelDelegado.kt`](frontend/shared/src/commonMain/kotlin/com/logue/frontend/PanelDelegado.kt) |
+> | **Diseño limpio y flujo lógico** | Menú lateral agrupado: Inicio · Solicitudes y entregas · Usuarios · Calles y mapa · Reportes · Respaldos y bitácora | [`frontend/shared`](frontend/shared), [`frontend/webApp`](frontend/webApp) |
+>
+> **Stack:** Kotlin · Ktor Server 3 (Netty) · Compose Multiplatform compilado a WebAssembly · PostgreSQL · JWT + BCrypt ·
+> Google Identity Services + reCAPTCHA · Brevo · Docker · Render · GitHub Actions.
+>
+> La misma base de código también genera la app móvil (ciudadano y repartidor) y la de escritorio; para esta actividad
+> solo cuentan `backend/`, `frontend/shared` y `frontend/webApp`.
+>
+> **Equipo:** Sebastián Muñoz Ríos · Valeria Rangel Granados · Brenda Montes Lázaro · Universidad Politécnica de Tulancingo · Diciembre 2026
+
 **AquaGo** facilita la solicitud de agua potable por pipa en colonias sin toma propia. El caso de estudio es la colonia
 Las Camelinas, en Santiago Tulantepec de Lugo Guerrero, Hidalgo. Ahí los ciudadanos hoy piden el servicio en persona
 con el delegado o por WhatsApp, sin saber cuándo llegará el agua.
