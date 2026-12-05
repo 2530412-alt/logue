@@ -50,7 +50,7 @@ fun App() {
         // La sesión también se guarda en el teléfono (Offline) para poder abrir la app sin señal;
         // se descarta sola cuando vence el token (12 h).
         var session by rememberSaveable(stateSaver = SessionSaver) { mutableStateOf(Offline.sesionGuardada()) }
-        var authScreen by rememberSaveable(stateSaver = AuthScreenSaver) { mutableStateOf(AuthScreen.PORTADA) }
+        var authScreen by rememberSaveable(stateSaver = AuthScreenSaver) { mutableStateOf(if (Plataforma.iniciarEnLogin) AuthScreen.LOGIN else AuthScreen.PORTADA) }
         var sub by rememberSaveable(stateSaver = SubScreenSaver) { mutableStateOf(SubScreen.HOME) }
         var loginMessage by remember { mutableStateOf<String?>(null) }
         var avisoCiudadano by remember { mutableStateOf<AvisoPantalla?>(null) }

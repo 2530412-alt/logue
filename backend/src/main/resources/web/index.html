@@ -4,19 +4,184 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AquaGo · Panel del delegado</title>
-    <link type="text/css" rel="stylesheet" href="styles.css">
+    <meta name="description" content="AquaGo: pide tu pipa de agua en la colonia Las Camelinas, Santiago Tulantepec. Panel de la delegación para programar pipas, revisar cuentas y avisar por correo.">
+    <meta name="theme-color" content="#0E2440">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%230B5CAD'/%3E%3Cpath d='M20 8c-4.5 6.5-8 11-8 15.5a8 8 0 0 0 16 0C28 19 24.5 14.5 20 8z' fill='%23F3F7FB'/%3E%3C/svg%3E">
+    <!--
+      Portada en HTML ligero: se muestra al instante y no descarga la aplicación (WebAssembly, ~5 MB).
+      La aplicación se carga solo al presionar «Entrar al panel» o si ya hay una sesión guardada.
+    -->
+    <style>
+        :root { --navy: #0E2440; --navy2: #13325A; --azul: #0B5CAD; --cielo: #3FA9E6; --claro: #F3F7FB; --gris: #BCD3EA; }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; padding: 0; }
+        body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background: var(--navy); color: var(--claro); line-height: 1.5; }
+        body.app { overflow: hidden; width: 100%; height: 100%; }
+        body.app #portada { display: none; }
+        a { color: var(--cielo); }
+        .contenedor { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+        header.barra { background: #0A1B30; }
+        header.barra .contenedor { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+        .marca { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--claro); }
+        .marca .logo { width: 40px; height: 40px; }
+        .marca strong { display: block; font-size: 20px; line-height: 1.1; }
+        .marca small { display: block; font-size: 12px; color: var(--gris); }
+        .boton { display: inline-block; border: 0; border-radius: 999px; padding: 12px 26px; font: inherit; font-weight: 700; font-size: 16px; cursor: pointer; text-decoration: none; }
+        .boton.principal { background: #1F6CC9; color: #FFFFFF; }
+        .boton.principal:hover, .boton.principal:focus-visible { background: #1A5BAA; }
+        .boton.secundario { background: transparent; color: var(--claro); border: 2px solid var(--gris); }
+        .boton:focus-visible { outline: 3px solid var(--cielo); outline-offset: 3px; }
+        .hero { background: radial-gradient(circle at 75% 40%, #1C4A80 0, var(--navy2) 45%, var(--navy) 100%); padding: 56px 0 72px; }
+        .hero .contenedor { display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; align-items: center; }
+        h1 { font-size: clamp(40px, 6vw, 64px); line-height: 1.05; margin: 0 0 20px; font-weight: 800; letter-spacing: -1px; }
+        .hero p { font-size: 18px; color: #DCE9F6; margin: 0 0 28px; max-width: 34em; }
+        .acciones { display: flex; gap: 12px; flex-wrap: wrap; }
+        .pipa { width: 100%; height: auto; }
+        section.bloque { padding: 56px 0; }
+        h2 { font-size: 32px; margin: 0 0 24px; font-weight: 800; }
+        .tarjetas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; list-style: none; padding: 0; margin: 0; }
+        .tarjeta { background: var(--navy2); border: 1px solid #23497A; border-radius: 20px; padding: 24px; }
+        .tarjeta h3 { margin: 0 0 8px; font-size: 18px; }
+        .tarjeta p { margin: 0; color: var(--gris); font-size: 15px; }
+        .num { display: inline-flex; width: 36px; height: 36px; border-radius: 50%; background: #0A1B30; color: var(--cielo); align-items: center; justify-content: center; font-weight: 800; margin-bottom: 12px; }
+        footer { border-top: 1px solid #23497A; padding: 24px 0 40px; color: var(--gris); font-size: 14px; }
+        footer .contenedor { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+        #cargando { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 16px; background: var(--navy); z-index: 5; }
+        body.cargando #cargando { display: flex; }
+        .giro { width: 44px; height: 44px; border: 4px solid #23497A; border-top-color: var(--cielo); border-radius: 50%; animation: giro 1s linear infinite; }
+        @keyframes giro { to { transform: rotate(360deg); } }
+        @media (max-width: 760px) {
+            .hero .contenedor { grid-template-columns: 1fr; }
+            .tarjetas { grid-template-columns: 1fr; }
+            .boton.secundario.oculto-movil { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) { .giro { animation: none; } }
+    </style>
+    <script>
+        // Si ya hay una sesión guardada, se abre directo el panel (sin portada).
+        (function () {
+            try { window.aquagoConSesion = !!window.localStorage.getItem("aquago:sesion"); } catch (e) { window.aquagoConSesion = false; }
+        })();
+    </script>
 </head>
-<body style="text-align: center; align-content: center">
-    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 50 50" role="presentation">
-        <circle cx="25" cy="25" r="20" stroke="#ccc" stroke-width="4" fill="none"/>
-        <circle cx="25" cy="25" r="20" stroke="#333" stroke-width="4" fill="none" stroke-linecap="round"
-                stroke-dasharray="90 125">
-            <animateTransform attributeName="transform" type="rotate" from="0 25 25" to="360 25 25" dur="1s"
-                              repeatCount="indefinite"/>
-        </circle>
-    </svg>
-    <!-- Puente con el navegador: sesión, Google y reCAPTCHA (debe ir antes de webApp.js) -->
-    <script type="application/javascript" src="aquago-web.js"></script>
-    <script type="application/javascript" src="webApp.js"></script>
+<body>
+<div id="portada">
+    <header class="barra">
+        <div class="contenedor">
+            <a class="marca" href="./">
+                <svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0B5CAD"/><path d="M20 8c-4.5 6.5-8 11-8 15.5a8 8 0 0 0 16 0C28 19 24.5 14.5 20 8z" fill="#F3F7FB"/></svg>
+                <span><strong>AquaGo</strong><small>Pipas para Las Camelinas</small></span>
+            </a>
+            <button class="boton principal" type="button" data-entrar>Entrar</button>
+        </div>
+    </header>
+    <main>
+        <section class="hero" aria-labelledby="titulo">
+            <div class="contenedor">
+                <div>
+                    <h1 id="titulo">Tu pipa de agua, sin vueltas</h1>
+                    <p>Panel de la delegación de Las Camelinas: programa las pipas, revisa cuentas y comprobantes, y consulta cómo va cada calle.</p>
+                    <div class="acciones">
+                        <button class="boton principal" type="button" data-entrar>Entrar al panel</button>
+                        <a class="boton secundario oculto-movil" href="#como-funciona">Cómo funciona</a>
+                    </div>
+                </div>
+                <svg class="pipa" viewBox="0 0 480 220" role="img" aria-label="Ilustración de una pipa de agua de AquaGo">
+                    <rect x="20" y="150" width="440" height="12" rx="6" fill="#0A1B30"/>
+                    <rect x="20" y="70" width="110" height="80" rx="14" fill="#F3F7FB"/>
+                    <rect x="34" y="82" width="64" height="30" rx="6" fill="#BCE0F7"/>
+                    <rect x="40" y="122" width="60" height="16" rx="3" fill="#FFFFFF" stroke="#0E2440" stroke-width="2"/>
+                    <text x="70" y="134" text-anchor="middle" font-size="10" font-weight="700" fill="#0E2440">HJ-27-418</text>
+                    <rect x="140" y="50" width="300" height="100" rx="50" fill="#2F7FE0"/>
+                    <rect x="140" y="104" width="300" height="10" fill="#0B5CAD"/>
+                    <text x="290" y="95" text-anchor="middle" font-size="30" font-weight="800" fill="#FFFFFF">AQUAGO</text>
+                    <text x="290" y="135" text-anchor="middle" font-size="12" font-weight="700" fill="#E3F1FC" letter-spacing="2">AGUA POTABLE</text>
+                    <rect x="270" y="38" width="40" height="14" rx="4" fill="#F3F7FB"/>
+                    <circle cx="80" cy="168" r="20" fill="#0A1B30"/><circle cx="80" cy="168" r="8" fill="#BCD3EA"/>
+                    <circle cx="320" cy="168" r="20" fill="#0A1B30"/><circle cx="320" cy="168" r="8" fill="#BCD3EA"/>
+                    <circle cx="390" cy="168" r="20" fill="#0A1B30"/><circle cx="390" cy="168" r="8" fill="#BCD3EA"/>
+                </svg>
+            </div>
+        </section>
+
+        <section class="bloque" id="como-funciona" aria-labelledby="titulo-como">
+            <div class="contenedor">
+                <h2 id="titulo-como">Cómo funciona</h2>
+                <ol class="tarjetas">
+                    <li class="tarjeta"><span class="num" aria-hidden="true">1</span><h3>Crea tu cuenta</h3><p>Regístrate desde la app con tu calle de Las Camelinas y tu recibo de predial. El delegado confirma que vives en la colonia.</p></li>
+                    <li class="tarjeta"><span class="num" aria-hidden="true">2</span><h3>Pide tu pipa en tres pasos</h3><p>Cuánta agua necesitas, de 1,000 a 10,000 litros; qué día y a qué hora, y dónde la dejamos.</p></li>
+                    <li class="tarjeta"><span class="num" aria-hidden="true">3</span><h3>Sigue cuándo llega</h3><p>En la app ves cuando se programa, cuando el repartidor sale hacia tu casa y cuando se entrega.</p></li>
+                </ol>
+            </div>
+        </section>
+
+        <section class="bloque" aria-labelledby="titulo-app">
+            <div class="contenedor">
+                <h2 id="titulo-app">Una sola app para la colonia</h2>
+                <ul class="tarjetas">
+                    <li class="tarjeta"><h3>Ciudadanos</h3><p>Piden su pipa, la cancelan si ya no la necesitan y ven el historial de agua que han recibido.</p></li>
+                    <li class="tarjeta"><h3>Repartidores</h3><p>Ven su ruta del día en orden, con la referencia de cada casa, y cierran cada entrega con los litros que dejaron.</p></li>
+                    <li class="tarjeta"><h3>Delegación</h3><p>Aprueba cuentas, programa cada solicitud y consulta cómo va cada calle, con respaldos de toda la información.</p></li>
+                </ul>
+            </div>
+        </section>
+    </main>
+    <footer>
+        <div class="contenedor">
+            <span>AquaGo · Colonia Las Camelinas, Santiago Tulantepec, Hidalgo</span>
+            <a href="privacidad.html">Aviso de privacidad</a>
+        </div>
+    </footer>
+</div>
+
+<div id="cargando" role="status" aria-live="polite">
+    <div class="giro" aria-hidden="true"></div>
+    <p>Cargando el panel de AquaGo…</p>
+</div>
+
+<script>
+    // Carga la aplicación (Kotlin/Wasm) solo cuando hace falta.
+    (function () {
+        var cargada = false;
+        function cargarScript(src) {
+            return new Promise(function (ok, falla) {
+                var s = document.createElement("script");
+                s.src = src; s.onload = ok; s.onerror = falla;
+                document.body.appendChild(s);
+            });
+        }
+        function abrirPanel(directoAlLogin) {
+            if (cargada) return;
+            cargada = true;
+            window.aquagoIniciarEnLogin = directoAlLogin;
+            document.body.classList.add("cargando");
+            var css = document.createElement("link");
+            css.rel = "stylesheet"; css.href = "styles.css";
+            document.head.appendChild(css);
+            // Puente con el navegador (sesión, Google y reCAPTCHA) y después la app
+            cargarScript("aquago-web.js")
+                .then(function () { return cargarScript("webApp.js"); })
+                .then(function () {
+                    document.body.classList.add("app");
+                    // Se quita el aviso cuando la app ya dibujó su lienzo
+                    var intentos = 0;
+                    (function quitarAviso() {
+                        if (document.querySelector("canvas") || intentos++ > 100) document.body.classList.remove("cargando");
+                        else setTimeout(quitarAviso, 100);
+                    })();
+                })
+                .catch(function () {
+                    cargada = false;
+                    document.body.classList.remove("cargando");
+                    alert("No se pudo cargar el panel. Revisa tu conexión e inténtalo de nuevo.");
+                });
+        }
+        document.querySelectorAll("[data-entrar]").forEach(function (b) {
+            b.addEventListener("click", function () { abrirPanel(true); });
+        });
+        // Con sesión guardada o con ?panel en la dirección, se abre el panel directamente
+        if (window.aquagoConSesion || /[?&](panel|servidor)=/.test(window.location.search)) abrirPanel(false);
+    })();
+</script>
 </body>
 </html>

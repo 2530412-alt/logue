@@ -9,6 +9,8 @@ private fun jsBorrar(clave: String): Unit = js("window.aquago.borrar(clave)")
 private fun jsFecha(dias: Int): String = js("window.aquago.fecha(dias)")
 private fun jsServidor(): String = js("window.aquago.servidor()")
 private fun jsEnLinea(): Boolean = js("window.aquago.enLinea()")
+// La portada HTML (index.html) ya se mostró: abrir directo en el inicio de sesión
+private fun jsIniciarEnLogin(): Boolean = js("window.aquagoIniciarEnLogin === true")
 private fun jsGoogle(clientId: String, alEntrar: (String) -> Unit): Unit = js("window.aquago.google(clientId, alEntrar)")
 private fun jsCaptcha(clave: String, alResponder: (String) -> Unit): Unit = js("window.aquago.captcha(clave, alResponder)")
 private fun jsReiniciarCaptcha(): Unit = js("window.aquago.reiniciarCaptcha()")
@@ -25,6 +27,7 @@ actual fun iniciarWeb() {
     // ?servidor=local, o la página abierta desde localhost -> backend de la computadora (localhost:8081)
     configurarServidor(jsServidor())
     Plataforma.esWeb = true
+    Plataforma.iniciarEnLogin = jsIniciarEnLogin()
     Plataforma.almacen = object : AlmacenLocal {
         override fun leer(clave: String): String? = jsLeer(clave)
         override fun guardar(clave: String, valor: String) = jsGuardar(clave, valor)

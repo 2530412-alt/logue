@@ -60,6 +60,12 @@ object Plataforma {
     /** `true` en el navegador: la página web es solo para el delegado. */
     var esWeb: Boolean = false
 
+    /**
+     * `true` cuando la portada ya se mostró en HTML (index.html) y el delegado presionó «Entrar al panel»:
+     * la app abre directo en el inicio de sesión en lugar de repetir la portada.
+     */
+    var iniciarEnLogin: Boolean = false
+
     /** Muestra el botón «Iniciar sesión con Google» (Google Identity Services); llama al callback con el ID token. */
     var botonGoogle: ((clientId: String, alEntrar: (String) -> Unit) -> Unit)? = null
 
